@@ -15,7 +15,29 @@ done
 [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || { echo 'Use an x86_64 Linux host.' >&2; exit 1; }
 # Ubuntu keeps clang-cl and several LLVM utilities in its versioned bin folder.
 if [[ -d /usr/lib/llvm-18/bin ]]; then export PATH="/usr/lib/llvm-18/bin:$PATH"; fi
-for tool in python3 git cmake ninja clang-cl lld-link llvm-lib llvm-rc llvm-mt cc c++; do
+# Build tools the system lacks are downloaded into the project once (scripts/linux/host-tools.sh); once there,
+# they come first. BLACK_HOST_TOOLS=system never downloads them, =download always uses them.
+host_tools="$project_root/.work/host-tools/current/bin"
+host_mode=${BLACK_HOST_TOOLS:-auto}
+case "$host_mode" in
+    auto|download|system) ;;
+    *) echo 'BLACK_HOST_TOOLS must be auto, download or system.' >&2; exit 1 ;;
+esac
+required_tools=(python3 cmake ninja clang-cl lld-link llvm-lib llvm-rc llvm-mt cc c++)
+download=0
+if [[ $host_mode == download || ( $host_mode == auto && -d $host_tools ) ]]; then download=1; fi
+if [[ $host_mode == auto ]]; then
+    for tool in "${required_tools[@]}"; do command -v "$tool" >/dev/null || download=1; done
+fi
+if (( download )); then bash "$project_root/scripts/linux/host-tools.sh"; fi
+system_path=$PATH
+if [[ $host_mode != system && -d $host_tools ]]; then export PATH="$host_tools:$PATH"; fi
+# Git only fetches a clone's missing submodules (as in the launcher); a release archive has them.
+if [[ -e "$project_root/.git" && ( ! -f "$project_root/third_party/xboxrecomp/CMakeLists.txt" ||
+      ! -f "$project_root/third_party/dsp56300/crates/emu-ffi/Cargo.toml" ) ]]; then
+    required_tools+=(git)
+fi
+for tool in "${required_tools[@]}"; do
     command -v "$tool" >/dev/null || { echo "Missing $tool; see docs/linux.md for Linux build dependencies." >&2; exit 1; }
 done
 # The native launcher (launcher/, C++ on Walnut), copied to $1. It needs the X11/Wayland development packages
@@ -27,7 +49,9 @@ build_launcher() {
     if [[ -e "$project_root/.git" && ! -d "$project_root/launcher/vendor/walnut/Walnut" ]]; then
         git -C "$project_root" submodule update --init --recursive
     fi
-    (cd "$project_root/launcher" && cmake --preset linux-release && cmake --build --preset linux-release --target black_launcher)
+    # The system's compilers first: the downloaded host compiler has no X11/Wayland headers
+    (cd "$project_root/launcher" && export PATH="$system_path:$host_tools" &&
+        cmake --preset linux-release && cmake --build --preset linux-release --target black_launcher)
     mkdir -p "$1"
     cp "$project_root/build-launcher-linux/bin/BLACK Launcher" "$1/BLACK Launcher"
 }

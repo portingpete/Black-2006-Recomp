@@ -40,6 +40,7 @@
   "BACK": "ZURÜCK",
   "INSTALL WHAT'S MISSING": "FEHLENDES INSTALLIEREN",
   "Installs them with winget, Windows' package manager. Windows asks you to allow each installer. Visual Studio's tools are a large download.": "Installiert sie mit winget, der Paketverwaltung von Windows. Windows fragt für jedes Installationsprogramm nach. Die Visual-Studio-Werkzeuge sind ein großer Download.",
+  "Downloads them into this folder, once (about 1.2 GB). Nothing is installed on your system.": "Lädt sie einmalig in diesen Ordner herunter (etwa 1,2 GB). Auf deinem System wird nichts installiert.",
   "BUILD AGAIN": "ERNEUT ERSTELLEN",
   "BUILD": "ERSTELLEN",
   "Turns your disc into the PC game. The first time takes a while.": "Macht aus deiner Disc das PC-Spiel. Beim ersten Mal dauert es.",

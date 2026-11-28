@@ -43,6 +43,26 @@ TEST_CASE("winget installs the required tools that are missing, and nothing else
     CHECK(installCommands(toolchain).empty());
 }
 
+TEST_CASE("Linux downloads the build tools with one command, not for git or Wine") {
+    Toolchain toolchain;
+    toolchain.canInstall = true;
+    toolchain.hostToolsScript = "/path with spaces/scripts/linux/host-tools.sh";
+    toolchain.tools = {
+        Tool{"clang", "CLANG AND LLVM 18", "", true, false},
+        Tool{"cmake", "CMAKE AND NINJA", "", true, false},
+        Tool{"git", "GIT", "", true, false},
+        Tool{"wine", "WINE", "", false, false},
+    };
+    auto commands = installCommands(toolchain);
+    REQUIRE(commands.size() == 1);
+    CHECK(commands[0].program == "bash");
+    CHECK(commands[0].arguments == std::vector<std::string>{"/path with spaces/scripts/linux/host-tools.sh"});
+
+    toolchain.tools[0].found = true;
+    toolchain.tools[1].found = true;
+    CHECK(installCommands(toolchain).empty());  // git alone is not downloaded
+}
+
 TEST_CASE("Build output is turned into progress") {
     CHECK(generateFraction("Running tools.xbe_parser") == doctest::Approx(0.02f));
     CHECK(generateFraction("Running tools.recomp") == doctest::Approx(0.55f));

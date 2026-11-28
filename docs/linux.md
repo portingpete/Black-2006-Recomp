@@ -9,11 +9,35 @@ is a compatibility build. **BLACK Launcher** itself is a native Linux program
 
 The starter contains the compiled launcher and all host source. Open the launcher
 (**BLACK Settings.sh**) to set up your disc in `game/`, then choose **Build the game**: it runs the
-Linux build below and shows its progress. It lists any missing packages with the command that installs them. No Windows installation, VM,
+Linux build below and shows its progress. No Windows installation, VM,
 PowerShell, Visual Studio, or files copied from Windows are required to build.
 
-The native launcher needs a C++20 standard library with `std::format` (GCC 13 or
-newer). On Ubuntu 24.04, install native Linux development packages:
+### Build tools
+
+No build packages need to be installed. When any build tool is missing, **Install what's missing** on the
+launcher's build page (or **Build BLACK.sh**) downloads them into the release folder, once:
+
+- LLVM 18: clang-cl, lld-link, llvm-lib, llvm-rc and llvm-mt
+- CMake 3.31 and Ninja
+- Python 3.12 with venv/pip
+- a host C/C++ compiler for the Rust build scripts: clang with a glibc 2.39 / GCC 13 sysroot from Ubuntu 24.04
+
+That is about 1.2 GB to download; 500 MB is kept in `.work/host-tools/`. Every download is pinned by URL and
+SHA-256 in `scripts/linux/host_tools.py`. Only bash, curl or wget, tar and sha256sum are needed from the
+system. To download them ahead of time, run `bash scripts/linux/host-tools.sh`. Wine is not downloaded; see
+[Wine](#wine).
+
+Once downloaded, these tools are used first, even where the system has its own, so every build uses the same
+versions. `BLACK_HOST_TOOLS=system` uses only the system's tools and never downloads.
+`BLACK_HOST_TOOLS=download` downloads and uses them even when the system has everything.
+
+Known limitation: the downloaded `llvm-mt` comes from LLVM's official release, which is built without libxml2, so
+it cannot merge manifests. The game's build does not run it (CMake embeds the manifest through lld-link), but
+custom build changes that call `mt` need the distribution's `llvm-18`.
+
+To use your distribution's tools instead, or to build the native launcher from a git clone (it needs a C++20
+standard library with `std::format`, GCC 13 or newer, and the X11/Wayland development packages), on Ubuntu 24.04
+install:
 
 ```bash
 sudo apt-get update
@@ -40,7 +64,7 @@ for WSL, use its Linux home directory rather than `/mnt/c` or another Windows dr
 Linux Python translates your own XBE, Linux clang-cl/LLD compile/link the game
 and Rust audio core, and the system compiler builds the native launcher. Wine is
 not used during generation or compilation. All tools/dependencies stay in
-`.work/linux-toolchain/` and `.venv/`, and the runtime sources are the `third_party/` submodules; the script does not alter
+`.work/host-tools/`, `.work/linux-toolchain/` and `.venv/`, and the runtime sources are the `third_party/` submodules; the script does not alter
 your shell profile or install system packages. It writes
 `bin/black_xbox_recomp.exe` and **BLACK Launcher** into the release folder. Languages
 are built locally from your original English bank. No game code or bank binaries
