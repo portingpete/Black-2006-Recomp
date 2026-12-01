@@ -53,9 +53,47 @@ jobs:
           python-version: '3.12'
       - name: Shell, path, prefix and package regressions
         run: |
-          bash -n ./*.sh scripts/linux/launch.sh
+          for script in ./*.sh scripts/linux/*.sh scripts/setup-linux.sh; do bash -n "$script"; done
           python scripts/linux/test_launch.py
           python scripts/release/test_release.py
+          python scripts/linux/test_host_tools.py
+  linux-host-tools:
+    # The build with only the tools host-tools.sh downloads: no compiler, CMake, Ninja or Python packages
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install Wine (to run the cross-build checks)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wine64
+      - uses: actions/cache@v4
+        with:
+          path: .work/downloads/host-tools
+          key: host-tools-${{ hashFiles('scripts/linux/host_tools.py', 'scripts/linux/host-tools.sh') }}
+      - name: Download the build tools with a minimal PATH
+        run: |
+          tools="$RUNNER_TEMP/basic tools"
+          mkdir -p "$tools"
+          for tool in bash sh env dirname basename readlink realpath mkdir rm cp mv ln cat head tail sort uniq tr \
+              cut sed awk grep printf uname getconf sha256sum chmod touch date find xargs wc tee mktemp ls stat \
+              nproc curl tar gzip wine wineserver wineboot; do
+            if path=$(command -v "$tool"); then ln -sf "$path" "$tools/$tool"; fi
+          done
+          for tool in cc gcc clang cmake ninja python3 git zstd; do
+            if PATH="$tools" command -v "$tool" >/dev/null; then echo "$tool leaked into the test PATH"; exit 1; fi
+          done
+          cache="$PWD/.work/downloads/host-tools"
+          mkdir -p "$cache/bootstrap"
+          touch "$cache/bootstrap/preserve"
+          env -i HOME="$HOME" PATH="$tools" bash scripts/linux/host-tools.sh --cache "$cache"
+          test -f "$cache/bootstrap/preserve"
+          test -L .work/host-tools/current
+      - name: Cross-build with only the downloaded tools on PATH
+        run: |
+          env -i HOME="$HOME" BLACK_HOST_TOOLS=download PATH="$PWD/.work/host-tools/current/bin:$RUNNER_TEMP/basic tools" \
+            bash -c 'python3 scripts/linux/bootstrap_toolchain.py && bash scripts/linux/test_cross_build.sh'
   linux-cross-build:
     runs-on: ubuntu-24.04
     steps:

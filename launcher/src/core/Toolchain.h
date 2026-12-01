@@ -27,8 +27,10 @@ struct Tool {
 
 struct Toolchain {
     std::vector<Tool> tools;
-    /// Windows: winget is there to install what is missing.
+    /// Windows: winget is there to install what is missing. Linux: the build tools can be downloaded.
     bool canInstall = false;
+    /// Linux: scripts/linux/host-tools.sh, which downloads the build tools into the project.
+    std::filesystem::path hostToolsScript{};
     /// Folders of the tools found, searched first by the build.
     std::vector<std::filesystem::path> folders;
 
@@ -47,7 +49,8 @@ struct InstallCommand {
     std::filesystem::path program;
     std::vector<std::string> arguments;
 };
-/// winget commands for the required tools that are missing (none when winget is not there, or off Windows).
+/// winget commands for the required tools that are missing (none when winget is not there). Linux: the one
+/// command that downloads the build tools, when any of them is missing.
 [[nodiscard]] std::vector<InstallCommand> installCommands(const Toolchain& toolchain);
 /// Linux: the command that installs what is missing, for the player to run.
 [[nodiscard]] std::string installHint(const Toolchain& toolchain);

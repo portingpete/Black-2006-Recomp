@@ -3,6 +3,7 @@
 #include "app/NativeDialogs.h"
 #include "app/Theme.h"
 #include "app/Translations.h"
+#include "core/ChildProcess.h"
 #include "core/DiscImport.h"
 #include "core/GameBuild.h"
 #include "core/GameSession.h"
@@ -145,9 +146,25 @@ void say(const std::string& line) {
 }
 
 /// --build [--from-scratch]: builds the game in the terminal, as the launcher's Build page does (the setup scripts
-/// use it). Missing tools are listed, not installed. Returns 0 once the game is built.
+/// use it). Missing tools are listed, not installed; on Linux the build tools are downloaded first. Returns 0 once
+/// the game is built.
 int buildWithoutWindow(const black::core::ProjectLayout& project, bool fromScratch) {
-    const black::core::Toolchain toolchain = black::core::detectToolchain(project);
+    black::core::Toolchain toolchain = black::core::detectToolchain(project);
+#ifndef _WIN32
+    // Linux: the build tools the system lacks are downloaded into the project (winget is never run from here)
+    for (const black::core::InstallCommand& command : black::core::installCommands(toolchain)) {
+        black::core::ChildOptions options;
+        options.program = command.program;
+        options.arguments = command.arguments;
+        options.onLine = [](std::string_view line, bool) { say(std::string(line)); };
+        auto child = black::core::ChildProcess::start(std::move(options));
+        if (!child || child.value()->wait() != 0) {
+            say("Could not download the build tools.");
+            return 1;
+        }
+        toolchain = black::core::detectToolchain(project);
+    }
+#endif
     for (const black::core::Tool& tool : toolchain.tools) {
         say((tool.found      ? "  found    "
              : tool.required ? "  MISSING  "
@@ -155,7 +172,11 @@ int buildWithoutWindow(const black::core::ProjectLayout& project, bool fromScrat
             tool.name + (tool.version.empty() ? std::string() : "  " + tool.version));
     }
     if (!toolchain.ready()) {
+#ifdef _WIN32
         say("Install the missing tools (BLACK Launcher > Build the game does it with winget), then try again.");
+#else
+        say("Install the missing tools, then try again: " + black::core::installHint(toolchain));
+#endif
         return 1;
     }
     std::string printed;

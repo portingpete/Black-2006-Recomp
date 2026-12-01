@@ -38,6 +38,7 @@ constexpr std::array<const char*, core::kBuildStages> kStageNames = {
 /// core::detectToolchain's tool names
 [[maybe_unused]] constexpr std::array kToolNames = {
     trMark("VISUAL STUDIO 2022 C++ TOOLS"),
+    trMark("BUILD TOOLS"),
     trMark("CMAKE"),
     trMark("PYTHON"),
     trMark("RUST"),
@@ -281,11 +282,16 @@ Page BuildFlow::page() {
             page.body = [this](ImDrawList& list, ImVec2 at, float width) { return drawTools(list, at, width); };
             const bool ready = m_toolchain->ready();
             if (!ready && m_toolchain->canInstall) {
-                add(Action::Install,
-                    {tr("INSTALL WHAT'S MISSING"), "",
-                     tr("Installs them with winget, Windows' package manager. Windows asks you to allow each "
-                        "installer. Visual Studio's tools are a large download."),
-                     true});
+#ifdef _WIN32
+                const std::string how =
+                    tr("Installs them with winget, Windows' package manager. Windows asks you "
+                       "to allow each installer. Visual Studio's tools are a large download.");
+#else
+                const std::string how =
+                    tr("Downloads them into this folder, once (about 1.2 GB). Nothing is "
+                       "installed on your system.");
+#endif
+                add(Action::Install, {tr("INSTALL WHAT'S MISSING"), "", how, true});
             }
             const bool built = m_project.gameExecutable().has_value();
             add(Action::Build, {built ? tr("BUILD AGAIN") : tr("BUILD"), "",

@@ -15,9 +15,33 @@ done
 [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || { echo 'Use an x86_64 Linux host.' >&2; exit 1; }
 # Ubuntu keeps clang-cl and several LLVM utilities in its versioned bin folder.
 if [[ -d /usr/lib/llvm-18/bin ]]; then export PATH="/usr/lib/llvm-18/bin:$PATH"; fi
-for tool in python3 git cmake ninja clang-cl lld-link llvm-lib llvm-rc llvm-mt cc c++; do
+# Build tools the system lacks are downloaded into the project once (scripts/linux/host-tools.sh); once there,
+# they come first. BLACK_HOST_TOOLS=system never downloads them, =download always uses them.
+host_tools="$project_root/.work/host-tools/current/bin"
+host_mode=${BLACK_HOST_TOOLS:-auto}
+case "$host_mode" in
+    auto|download|system) ;;
+    *) echo 'BLACK_HOST_TOOLS must be auto, download or system.' >&2; exit 1 ;;
+esac
+required_tools=(python3 cmake ninja clang-cl lld-link llvm-lib llvm-rc llvm-mt cc c++)
+python_check="$project_root/scripts/linux/check_build_python.py"
+download=0
+if [[ $host_mode == download || ( $host_mode == auto && -d $host_tools ) ]]; then download=1; fi
+if [[ $host_mode == auto ]]; then
+    for tool in "${required_tools[@]}"; do command -v "$tool" >/dev/null || download=1; done
+    if (( ! download )); then python3 -I "$python_check" >/dev/null 2>&1 || download=1; fi
+fi
+if (( download )); then bash "$project_root/scripts/linux/host-tools.sh"; fi
+system_path=$PATH
+if (( download )); then export PATH="$(cd -- "$host_tools" && pwd -P):$PATH"; fi
+# Git records the source revision for every clone. Release archives carry that revision in their manifest.
+if [[ -e "$project_root/.git" ]]; then required_tools+=(git); fi
+for tool in "${required_tools[@]}"; do
     command -v "$tool" >/dev/null || { echo "Missing $tool; see docs/linux.md for Linux build dependencies." >&2; exit 1; }
 done
+if [[ $host_mode != auto ]] || (( download )); then
+    python3 -I "$python_check" >/dev/null || { echo 'Python 3.10+ with venv and ensurepip is required.' >&2; exit 1; }
+fi
 # The native launcher (launcher/, C++ on Walnut), copied to $1. It needs the X11/Wayland development packages
 # listed in docs/linux.md, and the Vulkan loader every graphics driver installs.
 build_launcher() {
@@ -27,7 +51,9 @@ build_launcher() {
     if [[ -e "$project_root/.git" && ! -d "$project_root/launcher/vendor/walnut/Walnut" ]]; then
         git -C "$project_root" submodule update --init --recursive
     fi
-    (cd "$project_root/launcher" && cmake --preset linux-release && cmake --build --preset linux-release --target black_launcher)
+    # The system's compilers first: the downloaded host compiler has no X11/Wayland headers
+    (cd "$project_root/launcher" && export PATH="$system_path:$host_tools" &&
+        cmake --preset linux-release && cmake --build --preset linux-release --target black_launcher)
     mkdir -p "$1"
     cp "$project_root/build-launcher-linux/bin/BLACK Launcher" "$1/BLACK Launcher"
 }
@@ -63,15 +89,15 @@ fi
 for required in "$toolkit/CMakeLists.txt" "$dsp/crates/emu-ffi/Cargo.toml"; do
     [[ -f "$required" ]] || { echo "$required is missing. Clone with --recursive, or run: git submodule update --init --recursive" >&2; exit 1; }
 done
-if [[ ! -x "$project_root/.venv/bin/python" ]]; then python3 -m venv "$project_root/.venv"; fi
-python="$project_root/.venv/bin/python"
+python=$(python3 -I "$python_check" --build-env "$project_root/.work/python-venvs")
 "$python" -m pip install --no-cache-dir capstone==5.0.7
 if (( prepare_only )); then
     build_launcher "$project_root/build-release-launchers"
     exit 0
 fi
 if (( ! skip_generate )); then "$python" "$project_root/scripts/generate.py"; fi
-build="$project_root/build-linux-wine"
+build_root="$project_root/build-linux-wine"
+build=$("$python" "$project_root/scripts/linux/write_build_provenance.py" --select-build-dir "$build_root")
 cmake -S "$project_root" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_TOOLCHAIN_FILE="$project_root/cmake/linux-windows-clang.cmake" \
     -DDSP56300_SOURCE_DIR="$dsp" -DCARGO_EXECUTABLE="$CARGO_HOME/bin/cargo"
@@ -79,6 +105,7 @@ jobs=${BLACK_BUILD_JOBS:-2}
 [[ "$jobs" =~ ^[1-9][0-9]*$ ]] || { echo 'BLACK_BUILD_JOBS must be a positive integer.' >&2; exit 1; }
 cmake --build "$build" --target black_xbox_recomp --parallel "$jobs"
 mkdir -p "$project_root/bin"
+cp "$build/black_xbox_recomp.exe" "$build_root/black_xbox_recomp.exe"
 cp "$build/black_xbox_recomp.exe" "$project_root/bin/black_xbox_recomp.exe"
-"$python" "$project_root/scripts/linux/write_build_provenance.py"
+"$python" "$project_root/scripts/linux/write_build_provenance.py" --build-dir "$build"
 printf 'Ready: %s/Play BLACK.sh\nSettings: %s/BLACK Settings.sh\n' "$project_root" "$project_root"
