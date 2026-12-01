@@ -168,12 +168,12 @@ class SetupLinux(unittest.TestCase):
     def provide_system_tools(self):
         for tool in REQUIRED:
             target = self.path / tool
-            target.write_text('#!/bin/sh\\nexit 0\\n')
+            target.write_text('#!/bin/sh\nexit 0\n')
             target.chmod(0o755)
 
     def test_python_without_venv_triggers_download(self):
         self.provide_system_tools()
-        (self.path / 'python3').write_text('#!/bin/sh\\n[ "$1" != -I ]\\n')
+        (self.path / 'python3').write_text('#!/bin/sh\n[ "$1" != -I ]\n')
         result = self.run_setup()
         self.assertEqual(self.downloads(), 1, result.stderr)
         self.assertIn('is missing', result.stderr)
