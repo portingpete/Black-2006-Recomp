@@ -27,6 +27,8 @@ SHA-256 in `scripts/linux/host_tools.py`. Only bash, curl or wget, tar and sha25
 system. To download them ahead of time, run `bash scripts/linux/host-tools.sh`. Wine is not downloaded; see
 [Wine](#wine).
 
+Source checkouts also need Git to record the revision in the build report. Release archives carry that revision in their manifest.
+
 Once downloaded, these tools are used first, even where the system has its own, so every build uses the same
 versions. `BLACK_HOST_TOOLS=system` uses only the system's tools and never downloads.
 `BLACK_HOST_TOOLS=download` downloads and uses them even when the system has everything.
@@ -97,7 +99,7 @@ For Vulkan-capable GPUs, DXVK provides Direct3D 11 acceleration. Install it into
 the same prefix using your distribution's tooling or `WINEPREFIX="$PWD/.wine"
 winetricks dxvk`. Wine's built-in renderer can also be used, with performance and
 feature differences. Setup may require network access and additional 32-bit Wine
-packages. The launcher never installs packages or downloads dependencies.
+packages. Install Wine and its runtime dependencies through your distribution.
 
 Install the native **d3dcompiler_47** into the same prefix for Kelvin GPU shaders:
 

@@ -61,6 +61,7 @@ TEST_CASE("Linux downloads the build tools with one command, not for git or Wine
     toolchain.tools[0].found = true;
     toolchain.tools[1].found = true;
     CHECK(installCommands(toolchain).empty());  // git alone is not downloaded
+    CHECK(installHint(toolchain) == "sudo apt-get install -y git");
 }
 
 TEST_CASE("Build output is turned into progress") {

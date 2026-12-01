@@ -24,22 +24,22 @@ case "$host_mode" in
     *) echo 'BLACK_HOST_TOOLS must be auto, download or system.' >&2; exit 1 ;;
 esac
 required_tools=(python3 cmake ninja clang-cl lld-link llvm-lib llvm-rc llvm-mt cc c++)
+python_check="$project_root/scripts/linux/check_build_python.py"
 download=0
 if [[ $host_mode == download || ( $host_mode == auto && -d $host_tools ) ]]; then download=1; fi
 if [[ $host_mode == auto ]]; then
     for tool in "${required_tools[@]}"; do command -v "$tool" >/dev/null || download=1; done
+    python3 -I "$python_check" >/dev/null 2>&1 || download=1
 fi
 if (( download )); then bash "$project_root/scripts/linux/host-tools.sh"; fi
 system_path=$PATH
 if [[ $host_mode != system && -d $host_tools ]]; then export PATH="$host_tools:$PATH"; fi
-# Git only fetches a clone's missing submodules (as in the launcher); a release archive has them.
-if [[ -e "$project_root/.git" && ( ! -f "$project_root/third_party/xboxrecomp/CMakeLists.txt" ||
-      ! -f "$project_root/third_party/dsp56300/crates/emu-ffi/Cargo.toml" ) ]]; then
-    required_tools+=(git)
-fi
+# Git records the source revision for every clone. Release archives carry that revision in their manifest.
+if [[ -e "$project_root/.git" ]]; then required_tools+=(git); fi
 for tool in "${required_tools[@]}"; do
     command -v "$tool" >/dev/null || { echo "Missing $tool; see docs/linux.md for Linux build dependencies." >&2; exit 1; }
 done
+python3 -I "$python_check" >/dev/null || { echo 'Python 3.10+ with venv and ensurepip is required.' >&2; exit 1; }
 # The native launcher (launcher/, C++ on Walnut), copied to $1. It needs the X11/Wayland development packages
 # listed in docs/linux.md, and the Vulkan loader every graphics driver installs.
 build_launcher() {

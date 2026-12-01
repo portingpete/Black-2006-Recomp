@@ -12,41 +12,49 @@ script="$project_root/scripts/linux/host_tools.py"
 python_url='https://github.com/astral-sh/python-build-standalone/releases/download/20261124/cpython-3.12.16%2B20261124-x86_64-unknown-linux-gnu-install_only.tar.gz'
 python_sha256='6774c7f49ee21c1723f7ac91961a5bf9f3ee3ae6e4d82ff58bd358958b546461'
 
-python=
 for candidate in "$project_root/.work/host-tools/current/bin/python3" python3.12 python3; do
     if command -v "$candidate" >/dev/null 2>&1 &&
-        "$candidate" -c 'import sys; sys.exit(sys.version_info[:2] != (3, 12))' 2>/dev/null; then
-        python=$candidate
-        break
+        "$candidate" -I -c 'import sys; sys.exit(sys.version_info[:2] != (3, 12))' 2>/dev/null; then
+        exec "$candidate" -I "$script" "$@"
     fi
 done
-# --cache DIR also holds this Python
-cache="$project_root/.work/downloads/host-tools"
+
+# Stage each bootstrap privately. Publish only the verified archive to a persistent cache.
+cache=
+keep=0
 arguments=("$@")
-for (( i = 0; i + 1 < ${#arguments[@]}; i++ )); do
-    if [[ ${arguments[i]} == --cache ]]; then cache=${arguments[i+1]}; fi
+for (( i = 0; i < ${#arguments[@]}; i++ )); do
+    case ${arguments[i]} in
+        --cache) cache=${arguments[i+1]:?--cache needs a directory}; i=$((i+1)) ;;
+        --cache=*) cache=${arguments[i]#--cache=} ;;
+        --keep-downloads) keep=1 ;;
+    esac
 done
-if [[ -z $python ]]; then
+if (( keep )) && [[ -z $cache ]]; then cache="$project_root/.work/downloads/host-tools"; fi
+if [[ -n $cache ]]; then
     mkdir -p -- "$cache"
-    archive="$cache/cpython-3.12.16+20261124-x86_64-unknown-linux-gnu-install_only.tar.gz"
-    checked() { [[ -f $archive ]] && printf '%s  %s\n' "$python_sha256" "$archive" | sha256sum --check --status; }
-    if ! checked; then
-        echo "Downloading $python_url"
-        if command -v curl >/dev/null 2>&1; then
-            curl -fL --retry 3 -o "$archive.part" "$python_url"
-        elif command -v wget >/dev/null 2>&1; then
-            wget -O "$archive.part" "$python_url"
-        else
-            echo 'Downloading the build tools needs curl or wget.' >&2
-            exit 1
-        fi
-        mv -f -- "$archive.part" "$archive"
-        checked || { rm -f -- "$archive"; echo "Checksum mismatch for $python_url" >&2; exit 1; }
-    fi
-    bootstrap="$cache/bootstrap"
-    rm -rf -- "$bootstrap"
-    mkdir -p -- "$bootstrap"
-    tar -xzf "$archive" -C "$bootstrap"
-    python="$bootstrap/python/bin/python3"
+    scratch=$(mktemp -d -- "$cache/.black-bootstrap.XXXXXXXX")
+else
+    scratch=$(mktemp -d)
+    cache="$scratch/downloads"
+    arguments+=(--cache "$cache")
 fi
-exec "$python" -I "$script" "$@"
+trap 'rm -rf -- "$scratch"' EXIT
+mkdir -p -- "$cache"
+archive="$cache/cpython-3.12.16+20261124-x86_64-unknown-linux-gnu-install_only.tar.gz"
+checked() { [[ -f $1 ]] && printf '%s  %s\n' "$python_sha256" "$1" | sha256sum --check --status; }
+if ! checked "$archive"; then
+    echo "Downloading $python_url"
+    if command -v curl >/dev/null 2>&1; then
+        curl -fL --retry 3 -o "$scratch/archive" "$python_url"
+    elif command -v wget >/dev/null 2>&1; then
+        wget -O "$scratch/archive" "$python_url"
+    else
+        echo 'Downloading the build tools needs curl or wget.' >&2
+        exit 1
+    fi
+    checked "$scratch/archive" || { echo "Checksum mismatch for $python_url" >&2; exit 1; }
+    mv -f -- "$scratch/archive" "$archive"
+fi
+tar -xzf "$archive" -C "$scratch"
+"$scratch/python/bin/python3" -I "$script" "${arguments[@]}"

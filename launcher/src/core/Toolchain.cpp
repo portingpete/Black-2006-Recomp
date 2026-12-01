@@ -284,19 +284,18 @@ void detectLinux(Toolchain& toolchain, const ProjectLayout& project) {
     all(cmake, {"cmake", "ninja"});
     toolchain.tools.push_back(cmake);
     Tool python{"python", "PYTHON", "Translates the game's code from your disc."};
-    pick(python, bundledFirst("python3", candidates("python3", {})), {"--version"}, 3, 10);
+    pick(python, bundledFirst("python3", candidates("python3", {})),
+         {"-I", toUtf8(project.root() / "scripts" / "linux" / "check_build_python.py")}, 3, 10);
     toolchain.tools.push_back(python);
-    // Git only fetches a clone's missing submodules; a release archive has them
     std::error_code error;
-    const bool needGit = fs::exists(project.root() / ".git", error) &&
-                         !isFile(project.root() / "third_party" / "xboxrecomp" / "CMakeLists.txt");
-    Tool git{"git", "GIT", "Fetches the parts of the project a clone is missing.", needGit};
+    const bool needGit = fs::exists(project.root() / ".git", error);
+    Tool git{"git", "GIT", "Fetches the build's pinned tools and missing project parts.", needGit};
     pick(git, candidates("git", {}), {"--version"}, 2, 0);
     toolchain.tools.push_back(git);
     Tool wine{"wine", "WINE", "Runs the game once it is built (or set BLACK_PROTON for Proton).", false};
     all(wine, {"wine"});
     toolchain.tools.push_back(wine);
-    toolchain.canInstall = !toolchain.hostToolsScript.empty();
+    toolchain.canInstall = !installCommands(toolchain).empty();
 }
 #endif
 
@@ -370,9 +369,6 @@ Toolchain detectToolchain(const ProjectLayout& project) {
 
 std::vector<InstallCommand> installCommands(const Toolchain& toolchain) {
     std::vector<InstallCommand> commands;
-    if (!toolchain.canInstall) {
-        return commands;
-    }
     if (!toolchain.hostToolsScript.empty()) {
         // Linux: one download brings every build tool (git and Wine are not among them)
         const bool missing = std::any_of(toolchain.tools.begin(), toolchain.tools.end(), [](const Tool& tool) {
@@ -381,6 +377,9 @@ std::vector<InstallCommand> installCommands(const Toolchain& toolchain) {
         if (missing) {
             commands.push_back(InstallCommand{"BUILD TOOLS", "bash", {toUtf8(toolchain.hostToolsScript)}});
         }
+        return commands;
+    }
+    if (!toolchain.canInstall) {
         return commands;
     }
     for (const Tool& tool : toolchain.tools) {
@@ -401,6 +400,11 @@ std::vector<InstallCommand> installCommands(const Toolchain& toolchain) {
 std::string installHint(const Toolchain& toolchain) {
     if (toolchain.ready()) {
         return {};
+    }
+    if (std::none_of(toolchain.tools.begin(), toolchain.tools.end(), [](const Tool& tool) {
+            return tool.required && !tool.found && tool.key != "git";
+        })) {
+        return "sudo apt-get install -y git";
     }
     return "sudo apt-get install -y build-essential clang-18 clang-tools-18 llvm-18 lld-18 python3-venv cmake "
            "ninja-build git ca-certificates wine64";

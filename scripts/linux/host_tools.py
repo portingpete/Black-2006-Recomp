@@ -29,7 +29,9 @@ Layout of .work/host-tools/<id>/ (`current` links to the one in use; older ones 
   host-tools.json pins and the id
 """
 import argparse
+from contextlib import ExitStack
 import ctypes.util
+import fcntl
 import hashlib
 import io
 import json
@@ -39,6 +41,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import urllib.request
 import zipfile
 
@@ -110,6 +113,18 @@ NINJA_WRAPPER = '''#!/bin/sh
 here=$(dirname "$(readlink -f "$0")")
 LD_LIBRARY_PATH="$here/../compat${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" exec "$here/../ninja/ninja" "$@"
 '''
+
+
+# Provenance uses these same bindings to record the wrapper and its underlying ELF.
+WRAPPED_TOOLS = {
+    name: (LLVM_WRAPPER % name, f'llvm/bin/{name}')
+    for name in ('clang-cl', 'lld-link', 'llvm-lib', 'llvm-rc', 'llvm-mt', 'clang', 'clang++', 'ld.lld')
+}
+WRAPPED_TOOLS.update({
+    'cc': (HOST_WRAPPER % 'clang', 'llvm/bin/clang'),
+    'c++': (HOST_WRAPPER % 'clang++', 'llvm/bin/clang++'),
+    'ninja': (NINJA_WRAPPER, 'ninja/ninja'),
+})
 
 
 def pins():
@@ -252,10 +267,8 @@ def assemble(work, cache, has_library=system_has):
             raise SystemExit(f'LLVM archive has no bin/{name}')
     for link, target in LLVM_LINKS.items():
         (work / 'llvm/bin' / link).symlink_to(target)
-    for name in ('clang-cl', 'lld-link', 'llvm-lib', 'llvm-rc', 'llvm-mt', 'clang', 'clang++', 'ld.lld'):
-        write_script(work / 'bin' / name, LLVM_WRAPPER % name)
-    write_script(work / 'bin' / 'cc', HOST_WRAPPER % 'clang')
-    write_script(work / 'bin' / 'c++', HOST_WRAPPER % 'clang++')
+    for name, (script, _) in WRAPPED_TOOLS.items():
+        write_script(work / 'bin' / name, script)
 
     # CMake: the program and its modules
     with tarfile.open(fetch(*PINS['cmake'], cache), 'r:gz') as archive:
@@ -273,7 +286,6 @@ def assemble(work, cache, has_library=system_has):
     with zipfile.ZipFile(fetch(*PINS['ninja'], cache)) as archive:
         (work / 'ninja/ninja').write_bytes(archive.read('ninja'))
     (work / 'ninja/ninja').chmod(0o755)
-    write_script(work / 'bin/ninja', NINJA_WRAPPER)
 
     # Python: relocatable CPython with venv and pip, without its test suite and GUI modules
     with tarfile.open(fetch(*PINS['python'], cache), 'r:gz') as archive:
@@ -334,13 +346,27 @@ def install(project, cache, build=assemble):
     and whether it was downloaded now.
     """
     project = Path(project)
-    name = identity()
     root = project / TOOLS
+    root.mkdir(parents=True, exist_ok=True)
+    with ExitStack() as stack:
+        if cache is None:
+            cache = Path(stack.enter_context(tempfile.TemporaryDirectory(dir=root.parent)))
+        cache.mkdir(parents=True, exist_ok=True)
+        # Serialize both a project's staging tree and a cache shared by multiple projects.
+        # Directory locks leave no stale lockfile after an interruption.
+        for directory in sorted({root.resolve(), cache.resolve()}):
+            fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+            stack.callback(os.close, fd)
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        return install_locked(project, root, cache, build)
+
+
+def install_locked(project, root, cache, build):
+    name = identity()
     target = root / name
     current = root / 'current'
     installed = False
     if not (target / 'host-tools.json').is_file():
-        root.mkdir(parents=True, exist_ok=True)
         print(f'Downloading the build tools into {root} (once: about 1.2 GB to download, 500 MB kept)', flush=True)
         work = root / f'{name}.partial'
         if work.exists():
@@ -363,7 +389,7 @@ def install(project, cache, build=assemble):
         link.symlink_to(name)
         os.replace(link, current)
     for entry in root.iterdir():
-        if entry.name not in (name, 'current') and entry.is_dir() and not entry.is_symlink():
+        if entry.name not in (name, 'current') and not entry.is_symlink() and (entry / 'host-tools.json').is_file():
             shutil.rmtree(entry)
     venv = project / '.venv' / 'pyvenv.cfg'
     if venv.is_file():
@@ -381,10 +407,8 @@ def main():
     parser.add_argument('--keep-downloads', action='store_true', help='keep the default download folder')
     args = parser.parse_args()
     project = args.project.absolute()
-    cache = (args.cache or project / DOWNLOADS).absolute()
-    name, installed = install(project, cache)
-    if args.cache is None and not args.keep_downloads:
-        shutil.rmtree(cache, ignore_errors=True)
+    cache = args.cache or (project / DOWNLOADS if args.keep_downloads else None)
+    name, _ = install(project, cache)
     print(f'Build tools ready: {project / TOOLS / name}', flush=True)
 
 

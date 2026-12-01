@@ -84,11 +84,15 @@ jobs:
           for tool in cc gcc clang cmake ninja python3 git zstd; do
             if PATH="$tools" command -v "$tool" >/dev/null; then echo "$tool leaked into the test PATH"; exit 1; fi
           done
-          env -i HOME="$HOME" PATH="$tools" bash scripts/linux/host-tools.sh --cache "$PWD/.work/downloads/host-tools"
+          cache="$PWD/.work/downloads/host-tools"
+          mkdir -p "$cache/bootstrap"
+          touch "$cache/bootstrap/preserve"
+          env -i HOME="$HOME" PATH="$tools" bash scripts/linux/host-tools.sh --cache "$cache"
+          test -f "$cache/bootstrap/preserve"
           test -L .work/host-tools/current
       - name: Cross-build with only the downloaded tools on PATH
         run: |
-          env -i HOME="$HOME" PATH="$PWD/.work/host-tools/current/bin:$RUNNER_TEMP/basic tools" \
+          env -i HOME="$HOME" BLACK_HOST_TOOLS=download PATH="$PWD/.work/host-tools/current/bin:$RUNNER_TEMP/basic tools" \
             bash -c 'python3 scripts/linux/bootstrap_toolchain.py && bash scripts/linux/test_cross_build.sh'
   linux-cross-build:
     runs-on: ubuntu-24.04

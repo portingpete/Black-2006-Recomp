@@ -5,6 +5,7 @@
 
 Nothing is downloaded: the tools are stand-ins.
 """
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import re
@@ -12,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 
 HERE = Path(__file__).resolve().parent
@@ -52,6 +54,29 @@ class Install(unittest.TestCase):
         self.assertEqual(host_tools.install(self.project, self.temp / 'cache', build=lambda *a: calls.append(a)),
                          (name, False))
         self.assertEqual(calls, [])
+
+    def test_overlapping_installs_build_once(self):
+        entered = threading.Event()
+        release = threading.Event()
+        another_started = threading.Event()
+
+        def build(work, cache):
+            entered.set()
+            self.assertTrue(release.wait(5))
+            fake_build(work, cache)
+
+        def second_install():
+            another_started.set()
+            return host_tools.install(self.project, self.temp / 'cache', build=build)
+
+        with ThreadPoolExecutor(2) as pool:
+            first = pool.submit(host_tools.install, self.project, self.temp / 'cache', build)
+            self.assertTrue(entered.wait(5))
+            second = pool.submit(second_install)
+            self.assertTrue(another_started.wait(5))
+            release.set()
+            self.assertEqual(first.result(), (host_tools.identity(), True))
+            self.assertEqual(second.result(), (host_tools.identity(), False))
 
     def test_failed_download_leaves_nothing_behind(self):
         def broken(work, cache):
@@ -100,6 +125,7 @@ class SetupLinux(unittest.TestCase):
         self.project = self.temp / 'BLACK project'
         (self.project / 'scripts/linux').mkdir(parents=True)
         shutil.copy2(ROOT / 'scripts/setup-linux.sh', self.project / 'scripts/setup-linux.sh')
+        shutil.copy2(HERE / 'check_build_python.py', self.project / 'scripts/linux')
         # The stand-in download: records that it ran, then puts stand-in tools where host_tools.py would
         stub = self.project / 'scripts/linux/host-tools.sh'
         stub.write_text('#!/usr/bin/env bash\nset -eu\nroot=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)\n'
@@ -138,6 +164,30 @@ class SetupLinux(unittest.TestCase):
         self.assertIn('is missing', result.stderr)
         self.run_setup()
         self.assertEqual(self.downloads(), 2)  # checked again each time; host_tools.py skips a current download
+
+    def provide_system_tools(self):
+        for tool in REQUIRED:
+            target = self.path / tool
+            target.write_text('#!/bin/sh\\nexit 0\\n')
+            target.chmod(0o755)
+
+    def test_python_without_venv_triggers_download(self):
+        self.provide_system_tools()
+        (self.path / 'python3').write_text('#!/bin/sh\\n[ "$1" != -I ]\\n')
+        result = self.run_setup()
+        self.assertEqual(self.downloads(), 1, result.stderr)
+        self.assertIn('is missing', result.stderr)
+
+    def test_populated_clone_requires_git_before_building(self):
+        self.provide_system_tools()
+        (self.project / '.git').mkdir()
+        for path in ('third_party/xboxrecomp/CMakeLists.txt', 'third_party/dsp56300/crates/emu-ffi/Cargo.toml'):
+            target = self.project / path
+            target.parent.mkdir(parents=True)
+            target.touch()
+        result = self.run_setup('system')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Missing git', result.stderr)
 
     def test_system_mode_never_downloads(self):
         result = self.run_setup('system')
