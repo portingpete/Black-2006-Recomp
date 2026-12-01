@@ -401,9 +401,8 @@ std::string installHint(const Toolchain& toolchain) {
     if (toolchain.ready()) {
         return {};
     }
-    if (std::none_of(toolchain.tools.begin(), toolchain.tools.end(), [](const Tool& tool) {
-            return tool.required && !tool.found && tool.key != "git";
-        })) {
+    if (std::none_of(toolchain.tools.begin(), toolchain.tools.end(),
+                     [](const Tool& tool) { return tool.required && !tool.found && tool.key != "git"; })) {
         return "sudo apt-get install -y git";
     }
     return "sudo apt-get install -y build-essential clang-18 clang-tools-18 llvm-18 lld-18 python3-venv cmake "

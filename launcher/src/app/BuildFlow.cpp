@@ -283,11 +283,13 @@ Page BuildFlow::page() {
             const bool ready = m_toolchain->ready();
             if (!ready && m_toolchain->canInstall) {
 #ifdef _WIN32
-                const std::string how = tr("Installs them with winget, Windows' package manager. Windows asks you "
-                                           "to allow each installer. Visual Studio's tools are a large download.");
+                const std::string how =
+                    tr("Installs them with winget, Windows' package manager. Windows asks you "
+                       "to allow each installer. Visual Studio's tools are a large download.");
 #else
-                const std::string how = tr("Downloads them into this folder, once (about 1.2 GB). Nothing is "
-                                           "installed on your system.");
+                const std::string how =
+                    tr("Downloads them into this folder, once (about 1.2 GB). Nothing is "
+                       "installed on your system.");
 #endif
                 add(Action::Install, {tr("INSTALL WHAT'S MISSING"), "", how, true});
             }
