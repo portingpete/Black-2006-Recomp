@@ -66,11 +66,13 @@ for WSL, use its Linux home directory rather than `/mnt/c` or another Windows dr
 Linux Python translates your own XBE, Linux clang-cl/LLD compile/link the game
 and Rust audio core, and the system compiler builds the native launcher. Wine is
 not used during generation or compilation. All tools/dependencies stay in
-`.work/host-tools/`, `.work/linux-toolchain/` and `.venv/`, and the runtime sources are the `third_party/` submodules; the script does not alter
+`.work/host-tools/`, `.work/linux-toolchain/` and `.work/python-venvs/`, and the runtime sources are the `third_party/` submodules; the script does not alter
 your shell profile or install system packages. It writes
 `bin/black_xbox_recomp.exe` and **BLACK Launcher** into the release folder. Languages
 are built locally from your original English bank. No game code or bank binaries
 are distributed.
+
+CMake keeps separate build trees for each toolchain, so switching between system and downloaded compilers preserves incremental builds.
 
 The first build may take several minutes and needs network access and several
 GB of free disk space. Two compiler jobs are used by default; set

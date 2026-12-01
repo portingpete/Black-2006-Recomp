@@ -10,6 +10,23 @@ import shutil
 import subprocess
 
 
+CMAKE_TOOLS = {'BLACK_CLANG_CL': 'clang-cl', 'BLACK_LLD_LINK': 'lld-link', 'BLACK_LLVM_LIB': 'llvm-lib',
+               'BLACK_LLVM_RC': 'llvm-rc', 'BLACK_LLVM_MT': 'llvm-mt', 'CMAKE_MAKE_PROGRAM': 'ninja',
+               'CMAKE_COMMAND': 'cmake'}
+
+
+def select_build_dir(base):
+    # CMake and Cargo cache tools on first use. Reuse that configuration when switching back.
+    paths = []
+    for name in (*CMAKE_TOOLS.values(), 'cc', 'c++'):
+        program = shutil.which(name)
+        if not program:
+            raise RuntimeError(f'Missing build tool {name}')
+        paths.append(str(Path(program).resolve(strict=True)))
+    key = hashlib.sha256(json.dumps(paths).encode()).hexdigest()[:16]
+    return base / 'toolchains' / key
+
+
 def digest(path):
     sha = hashlib.sha256()
     with path.open('rb') as stream:
@@ -71,15 +88,13 @@ def record_tools(root, build, require_bundle=False):
     if require_bundle:
         cache = dict(re.findall(r'^([A-Za-z_]+):(?:FILEPATH|INTERNAL)=(.+)$',
                                 (build / 'CMakeCache.txt').read_text(), re.MULTILINE))
-        for key, name in {'BLACK_CLANG_CL': 'clang-cl', 'BLACK_LLD_LINK': 'lld-link', 'BLACK_LLVM_LIB': 'llvm-lib',
-                          'BLACK_LLVM_RC': 'llvm-rc', 'BLACK_LLVM_MT': 'llvm-mt', 'CMAKE_MAKE_PROGRAM': 'ninja',
-                          'CMAKE_COMMAND': 'cmake'}.items():
+        for key, name in CMAKE_TOOLS.items():
             if key not in cache or Path(cache[key]).resolve() != (bundled_bin / name).resolve():
                 raise RuntimeError(f'CMake selected {key}={cache.get(key)} outside the downloaded bundle')
     return tools
 
 
-def write_provenance(root, build, tools):
+def write_provenance(root, tools):
     sources = []
     for directory in ('src', 'cmake', 'scripts', 'third_party/xboxrecomp/src', 'third_party/xboxrecomp/templates'):
         for path in sorted((root / directory).rglob('*')):
@@ -95,19 +110,27 @@ def write_provenance(root, build, tools):
             'inputs': {str(path.relative_to(root)): digest(path) for path in sources},
             'outputs': {str(path.relative_to(root)): digest(path) for path in [root / 'bin/black_xbox_recomp.exe',
                         root / 'BLACK Launcher']}}
-    (build / 'linux-build-provenance.json').write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
-    print('Linux build provenance: ' + str(build / 'linux-build-provenance.json'))
+    report = root / 'build-linux-wine/linux-build-provenance.json'
+    report.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
+    print('Linux build provenance: ' + str(report))
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--check-bundled-tools', type=Path, metavar='BUILD',
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--select-build-dir', type=Path, metavar='BASE')
+    mode.add_argument('--build-dir', type=Path, metavar='BUILD')
+    mode.add_argument('--check-bundled-tools', type=Path, metavar='BUILD',
                         help='verify the downloaded tools used by an asset-free CMake build')
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
-    if args.check_bundled_tools:
+    if args.select_build_dir:
+        print(select_build_dir(args.select_build_dir))
+    elif args.check_bundled_tools:
         record_tools(root, args.check_bundled_tools, require_bundle=True)
         print('Verified downloaded compiler, linker and build tools.')
     else:
-        build = root / 'build-linux-wine'
-        write_provenance(root, build, record_tools(root, build))
+        build = args.build_dir or select_build_dir(root / 'build-linux-wine')
+        if not args.build_dir and not build.exists():
+            build = root / 'build-linux-wine'  # legacy flat build tree
+        write_provenance(root, record_tools(root, build))

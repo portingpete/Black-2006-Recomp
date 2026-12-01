@@ -38,6 +38,7 @@ constexpr std::array<const char*, core::kBuildStages> kStageNames = {
 /// core::detectToolchain's tool names
 [[maybe_unused]] constexpr std::array kToolNames = {
     trMark("VISUAL STUDIO 2022 C++ TOOLS"),
+    trMark("BUILD TOOLS"),
     trMark("CMAKE"),
     trMark("PYTHON"),
     trMark("RUST"),

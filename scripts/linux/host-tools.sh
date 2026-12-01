@@ -14,7 +14,9 @@ python_sha256='6774c7f49ee21c1723f7ac91961a5bf9f3ee3ae6e4d82ff58bd358958b546461'
 
 for candidate in "$project_root/.work/host-tools/current/bin/python3" python3.12 python3; do
     if command -v "$candidate" >/dev/null 2>&1 &&
-        "$candidate" -I -c 'import sys; sys.exit(sys.version_info[:2] != (3, 12))' 2>/dev/null; then
+        "$candidate" -I -c 'import bz2, lzma, runpy, ssl, sys, zlib
+if sys.version_info[:2] != (3, 12): sys.exit(1)
+runpy.run_path(sys.argv[1])' "$script" >/dev/null 2>&1; then
         exec "$candidate" -I "$script" "$@"
     fi
 done
@@ -31,30 +33,35 @@ for (( i = 0; i < ${#arguments[@]}; i++ )); do
     esac
 done
 if (( keep )) && [[ -z $cache ]]; then cache="$project_root/.work/downloads/host-tools"; fi
-if [[ -n $cache ]]; then
-    mkdir -p -- "$cache"
-    scratch=$(mktemp -d -- "$cache/.black-bootstrap.XXXXXXXX")
-else
-    scratch=$(mktemp -d)
+mkdir -p -- "$project_root/.work"
+scratch=$(mktemp -d -- "$project_root/.work/bootstrap-python.XXXXXXXX")
+part=
+cleanup() {
+    rm -rf -- "$scratch"
+    if [[ -n $part ]]; then rm -f -- "$part"; fi
+}
+trap cleanup EXIT
+if [[ -z $cache ]]; then
     cache="$scratch/downloads"
     arguments+=(--cache "$cache")
 fi
-trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p -- "$cache"
 archive="$cache/cpython-3.12.16+20261124-x86_64-unknown-linux-gnu-install_only.tar.gz"
 checked() { [[ -f $1 ]] && printf '%s  %s\n' "$python_sha256" "$1" | sha256sum --check --status; }
 if ! checked "$archive"; then
+    part=$(mktemp -- "$cache/.black-python.XXXXXXXX")
     echo "Downloading $python_url"
     if command -v curl >/dev/null 2>&1; then
-        curl -fL --retry 3 -o "$scratch/archive" "$python_url"
+        curl -fL --retry 3 -o "$part" "$python_url"
     elif command -v wget >/dev/null 2>&1; then
-        wget -O "$scratch/archive" "$python_url"
+        wget -O "$part" "$python_url"
     else
         echo 'Downloading the build tools needs curl or wget.' >&2
         exit 1
     fi
-    checked "$scratch/archive" || { echo "Checksum mismatch for $python_url" >&2; exit 1; }
-    mv -f -- "$scratch/archive" "$archive"
+    checked "$part" || { echo "Checksum mismatch for $python_url" >&2; exit 1; }
+    mv -f -- "$part" "$archive"
+    part=
 fi
 tar -xzf "$archive" -C "$scratch"
 "$scratch/python/bin/python3" -I "$script" "${arguments[@]}"

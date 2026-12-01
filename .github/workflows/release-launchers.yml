@@ -53,7 +53,7 @@ jobs:
           python-version: '3.12'
       - name: Shell, path, prefix and package regressions
         run: |
-          bash -n ./*.sh scripts/linux/launch.sh scripts/linux/host-tools.sh scripts/setup-linux.sh
+          for script in ./*.sh scripts/linux/*.sh scripts/setup-linux.sh; do bash -n "$script"; done
           python scripts/linux/test_launch.py
           python scripts/release/test_release.py
           python scripts/linux/test_host_tools.py

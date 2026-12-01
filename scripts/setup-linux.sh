@@ -29,17 +29,19 @@ download=0
 if [[ $host_mode == download || ( $host_mode == auto && -d $host_tools ) ]]; then download=1; fi
 if [[ $host_mode == auto ]]; then
     for tool in "${required_tools[@]}"; do command -v "$tool" >/dev/null || download=1; done
-    python3 -I "$python_check" >/dev/null 2>&1 || download=1
+    if (( ! download )); then python3 -I "$python_check" >/dev/null 2>&1 || download=1; fi
 fi
 if (( download )); then bash "$project_root/scripts/linux/host-tools.sh"; fi
 system_path=$PATH
-if [[ $host_mode != system && -d $host_tools ]]; then export PATH="$host_tools:$PATH"; fi
+if (( download )); then export PATH="$(cd -- "$host_tools" && pwd -P):$PATH"; fi
 # Git records the source revision for every clone. Release archives carry that revision in their manifest.
 if [[ -e "$project_root/.git" ]]; then required_tools+=(git); fi
 for tool in "${required_tools[@]}"; do
     command -v "$tool" >/dev/null || { echo "Missing $tool; see docs/linux.md for Linux build dependencies." >&2; exit 1; }
 done
-python3 -I "$python_check" >/dev/null || { echo 'Python 3.10+ with venv and ensurepip is required.' >&2; exit 1; }
+if [[ $host_mode != auto ]] || (( download )); then
+    python3 -I "$python_check" >/dev/null || { echo 'Python 3.10+ with venv and ensurepip is required.' >&2; exit 1; }
+fi
 # The native launcher (launcher/, C++ on Walnut), copied to $1. It needs the X11/Wayland development packages
 # listed in docs/linux.md, and the Vulkan loader every graphics driver installs.
 build_launcher() {
@@ -87,15 +89,15 @@ fi
 for required in "$toolkit/CMakeLists.txt" "$dsp/crates/emu-ffi/Cargo.toml"; do
     [[ -f "$required" ]] || { echo "$required is missing. Clone with --recursive, or run: git submodule update --init --recursive" >&2; exit 1; }
 done
-if [[ ! -x "$project_root/.venv/bin/python" ]]; then python3 -m venv "$project_root/.venv"; fi
-python="$project_root/.venv/bin/python"
+python=$(python3 -I "$python_check" --build-env "$project_root/.work/python-venvs")
 "$python" -m pip install --no-cache-dir capstone==5.0.7
 if (( prepare_only )); then
     build_launcher "$project_root/build-release-launchers"
     exit 0
 fi
 if (( ! skip_generate )); then "$python" "$project_root/scripts/generate.py"; fi
-build="$project_root/build-linux-wine"
+build_root="$project_root/build-linux-wine"
+build=$("$python" "$project_root/scripts/linux/write_build_provenance.py" --select-build-dir "$build_root")
 cmake -S "$project_root" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_TOOLCHAIN_FILE="$project_root/cmake/linux-windows-clang.cmake" \
     -DDSP56300_SOURCE_DIR="$dsp" -DCARGO_EXECUTABLE="$CARGO_HOME/bin/cargo"
@@ -103,6 +105,7 @@ jobs=${BLACK_BUILD_JOBS:-2}
 [[ "$jobs" =~ ^[1-9][0-9]*$ ]] || { echo 'BLACK_BUILD_JOBS must be a positive integer.' >&2; exit 1; }
 cmake --build "$build" --target black_xbox_recomp --parallel "$jobs"
 mkdir -p "$project_root/bin"
+cp "$build/black_xbox_recomp.exe" "$build_root/black_xbox_recomp.exe"
 cp "$build/black_xbox_recomp.exe" "$project_root/bin/black_xbox_recomp.exe"
-"$python" "$project_root/scripts/linux/write_build_provenance.py"
+"$python" "$project_root/scripts/linux/write_build_provenance.py" --build-dir "$build"
 printf 'Ready: %s/Play BLACK.sh\nSettings: %s/BLACK Settings.sh\n' "$project_root" "$project_root"

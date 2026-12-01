@@ -130,7 +130,7 @@ WRAPPED_TOOLS.update({
 def pins():
     return {'tools': {k: {'url': u, 'sha256': s} for k, (u, s) in PINS.items()},
             'ubuntu': {k: {'url': UBUNTU + p, 'sha256': s} for k, (p, s) in {**SYSROOT_DEBS, **COMPAT_DEBS}.items()},
-            'layout': LAYOUT}
+            'zstandard': {'url': ZSTANDARD[0], 'sha256': ZSTANDARD[1]}, 'layout': LAYOUT}
 
 
 def identity():
@@ -170,7 +170,7 @@ def safe_members(archive, prefix=None):
             yield member
 
 
-def unzstd(payload, cache):
+def unzstd(payload, cache, wheel):
     """The system's zstd program, else the pinned zstandard wheel (it matches the Python host-tools.sh brings)."""
     program = shutil.which('zstd')
     if program:
@@ -178,7 +178,6 @@ def unzstd(payload, cache):
     if sys.version_info[:2] != (3, 12):
         raise SystemExit('Unpacking the Ubuntu packages needs zstd, or the Python 3.12 that '
                          'scripts/linux/host-tools.sh brings; run that script')
-    wheel = cache / 'zstandard'
     if not (wheel / 'zstandard').is_dir():
         with zipfile.ZipFile(fetch(*ZSTANDARD, cache)) as archive:
             archive.extractall(wheel)
@@ -189,7 +188,7 @@ def unzstd(payload, cache):
         return reader.read()
 
 
-def unpack_deb(deb, destination, cache):
+def unpack_deb(deb, destination, cache, wheel):
     """A .deb is an ar archive; data.tar.* holds the files. Absolute symlinks become relative to `destination`."""
     data = deb.read_bytes()
     if not data.startswith(b'!<arch>\n'):
@@ -207,7 +206,7 @@ def unpack_deb(deb, destination, cache):
     if payload is None:
         raise SystemExit(f'No data archive in {deb}')
     if name.endswith('.zst'):
-        payload = unzstd(payload, cache)
+        payload = unzstd(payload, cache, wheel)
         mode = 'r:'
     else:
         mode = 'r:*'
@@ -314,14 +313,15 @@ def assemble(work, cache, has_library=system_has):
             subprocess.run([strip, '--strip-all', str(path)], check=True)
 
     # Host sysroot and LLVM compatibility libraries from Ubuntu
+    wheel = work / 'zstandard'
     for name, (pool, expected) in SYSROOT_DEBS.items():
-        unpack_deb(fetch(UBUNTU + pool, expected, cache / 'debs'), work / 'sysroot', cache)
+        unpack_deb(fetch(UBUNTU + pool, expected, cache / 'debs'), work / 'sysroot', cache, wheel)
     for link in ('lib', 'lib64', 'bin', 'sbin'):
         if not (work / 'sysroot' / link).exists() and (work / 'sysroot/usr' / link).is_dir():
             (work / 'sysroot' / link).symlink_to(f'usr/{link}')
     extra = work / 'compat-debs'
     for name, (pool, expected) in COMPAT_DEBS.items():
-        unpack_deb(fetch(UBUNTU + pool, expected, cache / 'debs'), extra, cache)
+        unpack_deb(fetch(UBUNTU + pool, expected, cache / 'debs'), extra, cache, wheel)
 
     def library(root, name):  # Ubuntu 22.04 packages are not usr-merged
         for folder in ('usr/lib/x86_64-linux-gnu', 'lib/x86_64-linux-gnu'):
@@ -337,13 +337,14 @@ def assemble(work, cache, has_library=system_has):
         shutil.copyfile(library(root, name), work / 'compat' / name)
         (work / 'compat' / name).chmod(0o644)
     shutil.rmtree(extra)
+    if wheel.exists():
+        shutil.rmtree(wheel)
 
 
 def install(project, cache, build=assemble):
     """Put the tools in PROJECT/.work/host-tools/<id> and point `current` at them.
 
-    Older ids are removed, and with them a .venv created from their Python (the build recreates it). Returns the id
-    and whether it was downloaded now.
+    Older installations are removed after the new one is published. Returns the id and whether it was installed.
     """
     project = Path(project)
     root = project / TOOLS
@@ -358,10 +359,10 @@ def install(project, cache, build=assemble):
             fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
             stack.callback(os.close, fd)
             fcntl.flock(fd, fcntl.LOCK_EX)
-        return install_locked(project, root, cache, build)
+        return install_locked(root, cache, build)
 
 
-def install_locked(project, root, cache, build):
+def install_locked(root, cache, build):
     name = identity()
     target = root / name
     current = root / 'current'
@@ -391,12 +392,6 @@ def install_locked(project, root, cache, build):
     for entry in root.iterdir():
         if entry.name not in (name, 'current') and not entry.is_symlink() and (entry / 'host-tools.json').is_file():
             shutil.rmtree(entry)
-    venv = project / '.venv' / 'pyvenv.cfg'
-    if venv.is_file():
-        home = next((line.split('=', 1)[1].strip() for line in venv.read_text(encoding='utf-8').splitlines()
-                     if line.split('=', 1)[0].strip() == 'home'), '')
-        if str(TOOLS) in home and (installed or not Path(home).is_dir()):
-            shutil.rmtree(project / '.venv')
     return name, installed
 
 

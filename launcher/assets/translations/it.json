@@ -14,6 +14,7 @@
   "Compiling the game failed.": "La compilazione del gioco non è riuscita.",
   "Building the game failed.": "La compilazione del gioco non è riuscita.",
   "VISUAL STUDIO 2022 C++ TOOLS": "STRUMENTI C++ DI VISUAL STUDIO 2022",
+  "BUILD TOOLS": "STRUMENTI DI COMPILAZIONE",
   "CMAKE": "CMAKE",
   "PYTHON": "PYTHON",
   "RUST": "RUST",

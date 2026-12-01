@@ -15,11 +15,13 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 import host_tools  # noqa: E402
+from write_build_provenance import CMAKE_TOOLS, select_build_dir  # noqa: E402
 
 REQUIRED = ('python3', 'cmake', 'ninja', 'clang-cl', 'lld-link', 'llvm-lib', 'llvm-rc', 'llvm-mt', 'cc', 'c++')
 BASICS = ('bash', 'sh', 'env', 'dirname', 'readlink', 'mkdir', 'rm', 'cp', 'mv', 'ln', 'cat', 'printf', 'uname',
@@ -87,7 +89,7 @@ class Install(unittest.TestCase):
         root = self.project / '.work/host-tools'
         self.assertEqual(list(root.iterdir()), [])
 
-    def test_new_pins_replace_the_old_tools_and_their_venv(self):
+    def test_new_pins_replace_the_old_tools_and_preserve_the_project_venv(self):
         root = self.project / '.work/host-tools'
         (root / 'old1111111111111/bin').mkdir(parents=True)
         (root / 'old1111111111111/host-tools.json').write_text('{}')
@@ -100,15 +102,34 @@ class Install(unittest.TestCase):
         name, installed = host_tools.install(self.project, self.temp / 'cache', build=fake_build)
         self.assertTrue(installed)
         self.assertEqual(sorted(p.name for p in root.iterdir()), sorted([name, 'current']))
-        self.assertFalse(venv.exists())
+        self.assertTrue(venv.exists())
         self.assertTrue(unrelated.is_dir())
 
-    def test_a_venv_from_the_system_python_is_kept(self):
+    def test_a_venv_from_another_checkout_is_kept(self):
         venv = self.project / '.venv'
         venv.mkdir()
-        (venv / 'pyvenv.cfg').write_text('home = /usr/bin\n')
+        foreign = self.temp / 'other project/.work/host-tools/current/python/bin'
+        foreign.mkdir(parents=True)
+        (venv / 'pyvenv.cfg').write_text(f'home = {foreign}\n')
         host_tools.install(self.project, self.temp / 'cache', build=fake_build)
         self.assertTrue(venv.is_dir())
+
+    def test_toolchain_switch_selects_and_reuses_separate_build_trees(self):
+        paths = []
+        for mode in ('system', 'download'):
+            folder = self.temp / mode
+            folder.mkdir()
+            for name in (*CMAKE_TOOLS.values(), 'cc', 'c++'):
+                tool = folder / name
+                tool.touch(mode=0o755)
+            paths.append(str(folder))
+        base = self.project / 'build-linux-wine'
+        selected = []
+        for path in (paths[0], paths[1], paths[0]):
+            with patch.dict(os.environ, PATH=path):
+                selected.append(select_build_dir(base))
+        self.assertNotEqual(selected[0], selected[1])
+        self.assertEqual(selected[0], selected[2])
 
     def test_the_bootstrap_python_matches_the_pin(self):
         text = (HERE / 'host-tools.sh').read_text(encoding='utf-8')
