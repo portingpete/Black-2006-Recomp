@@ -108,20 +108,64 @@ def copy_assets(source, target):
         target.chmod(mode | stat.S_IWUSR)
 
 
+def write_campaign(staged, package, campaign):
+    fields(campaign, ("title", "start", "waypoints"))
+    root = staged / "campaigns" / "level_09"
+    if root.exists():
+        raise ValueError("campaign slot level_09 is already installed")
+    root.mkdir(parents=True)
+    # BLACK also opens profiles through Partition1/UDATA under the mounted
+    # game root. Give the add-on its own mount, including its metadata.
+    for name in ("chars", "data", "export", "language", "sound", "videos", "GlobData.bin"):
+        copy_assets(staged / name, root / name)
+    copy_assets(staged / "levels" / "global", root / "levels" / "global")
+    for directory in ("TDATA", "UDATA"):
+        title = Path(directory) / "45410083"
+        (root / title).mkdir(parents=True)
+        for name in ("SaveImage.xbx", "TitleImage.xbx", "TitleMeta.xbx"):
+            if (staged / title / name).is_file():
+                copy_assets(staged / title / name, root / title / name)
+    level = root / "levels" / "level_09"
+    copy_assets(staged / "levels" / "level_00", level)
+    overlay = package / "levels" / "level_09"
+    if overlay.is_dir():
+        copy_assets(overlay, level)
+    edit_start(level, campaign["start"])
+
+    def label(value, limit):
+        if not isinstance(value, str) or not value.strip() or not value.isascii() or not value.isprintable() or "%" in value or len(value) >= limit:
+            raise ValueError(f"campaign text requires 1 to {limit - 1} printable ASCII characters")
+        return value.encode("ascii")
+
+    route = campaign["waypoints"]
+    if not isinstance(route, list) or not 1 <= len(route) <= 16:
+        raise ValueError("a campaign route needs 1 to 16 waypoints")
+    data = bytearray(struct.pack("<4sI48s", b"BCM1", len(route), label(campaign["title"], 48)))
+    for point in route:
+        fields(point, ("objective", "position", "radius"))
+        xyz, radius = point["position"], number(point["radius"])
+        if not isinstance(xyz, list) or len(xyz) != 3 or not 0.1 <= radius <= 100:
+            raise ValueError("a waypoint needs three coordinates and a radius from 0.1 to 100")
+        data.extend(struct.pack("<96s4f", label(point["objective"], 96), *(number(v) for v in xyz), radius))
+    (root / "campaign.bin").write_bytes(data)
+
+
 def build(game, package, output):
-    recipe = fields(json.loads((package / "mission.json").read_text(encoding="utf-8-sig")), ("missions", "red_hit_effects"))
+    recipe = fields(json.loads((package / "mission.json").read_text(encoding="utf-8-sig")), ("missions", "red_hit_effects", "campaign"))
     red = recipe.get("red_hit_effects", False)
     if type(red) is not bool:
         raise ValueError("red_hit_effects must be true or false")
+    campaign = recipe.get("campaign")
     missions = recipe.get("missions", {})
-    if not isinstance(missions, dict) or (not missions and not red) or set(missions) - set(SLOTS):
+    if not isinstance(missions, dict) or (not missions and not red and campaign is None) or set(missions) - set(SLOTS):
         raise ValueError("missions must map campaign slots (such as level_00) to edits")
     if not (game / "default.xbe").is_file() or not (game / "GlobData.bin").is_file():
         raise ValueError("game must be the extracted retail game directory")
     if output.exists() or output.is_relative_to(game) or output.is_relative_to(package):
         raise ValueError("output must be a new path outside the input game and mission package")
     assets = package / "levels"
-    if assets.exists() and any(p.name not in missions or not p.is_dir() for p in assets.iterdir()):
+    slots = set(missions) | ({"level_09"} if campaign is not None else set())
+    if assets.exists() and any(p.name not in slots or not p.is_dir() for p in assets.iterdir()):
         raise ValueError("each replacement folder in levels must name a slot in missions")
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent, prefix=".black-mission-") as temp:
@@ -135,9 +179,13 @@ def build(game, package, output):
                 copy_assets(replacements, level)
             if "start" in edits:
                 edit_start(level, edits["start"])
+        if campaign is not None:
+            write_campaign(staged, package, campaign)
         if red:
             for slot in SLOTS:
                 red_hit_effects(staged / "levels" / slot / "LevelDat.bin")
+            if campaign is not None:
+                red_hit_effects(staged / "campaigns/level_09/levels/level_09/LevelDat.bin")
         if output.exists():
             raise ValueError(f"destination already exists: {output}")
         staged.rename(output)
@@ -159,7 +207,7 @@ def main():
         else:
             build(args.game.resolve(), args.package.resolve(), args.output.resolve())
             print(f"Built mission data at {args.output}")
-    except (OSError, ValueError, OverflowError, struct.error) as error:
+    except (KeyError, OSError, ValueError, OverflowError, struct.error) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")
 
 

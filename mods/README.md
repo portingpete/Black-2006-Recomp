@@ -1,6 +1,22 @@
 # Custom missions
 
-Build a mission variant for the supported Xbox disc with Python 3.9 or newer. Each package uses an existing campaign slot. A separate BLACK starter folder holds the playable variant and its own saves. The launcher, difficulty selection, objectives and streaming follow the normal campaign flow for that slot.
+## Dead Letter
+
+Dead Letter adds campaign slot `level_09`. It uses Veblensk's street geometry for a courier mission. Collect the dispatch from the burned-out car, then deliver it farther down the street beyond the burning cars. Pause to see the current objective and distance. At extraction, choose **Finish mission** in the pause menu.
+
+Build with Python 3.9 or newer and a copy of the BLACK starter containing this version of the port. Use a new destination outside the original extraction.
+
+```powershell
+python scripts/mission.py build game mods/dead-letter K:/BLACK-Custom/game
+```
+
+Launch that starter with the native menus enabled. The in-game campaign picker offers **Original Campaign** and **Dead Letter**. Choose a slot, press Start and select the mission and difficulty. Relaunch to choose the other slot. The add-on has a separate disc mount under `game/campaigns/level_09` for its assets and Xbox profiles, and a separate `save/level_09` directory. Allow space for the extracted game plus a copy of its shared assets and first mission.
+
+The sample recipe defines an ordered list of spherical waypoints in Xbox world coordinates. Entering each radius advances the objective. Finishing records completion for that route in its own save directory. A new deployment starts at the first waypoint. Replace files under `levels/level_09/` in your package to supply your own compatible stage assets. Titles and objectives support printable ASCII, except the percent sign. The starter supports one bonus campaign, based on the Veblensk stage.
+
+## Retail mission variants
+
+A variant edits an existing campaign slot. A separate BLACK starter folder holds the playable variant and its own saves. The launcher, difficulty selection, objectives and streaming follow the normal campaign flow for that slot.
 
 From the source checkout, inspect the original mission and build the example into a second, extracted starter folder that has no `game` directory yet.
 
@@ -34,7 +50,7 @@ Each start field is optional. Position uses the first unit's world coordinates, 
 
 To supply authored native level files, place them beside the recipe under `levels/<slot>/`, using the same filenames and subdirectories as the Xbox loader. For example, `levels/level_00/stg_0001/StUnit01.bin` supplies the first unit's stage data. Declare the slot with an empty object if all edits are in files. The builder overlays the files onto the copied campaign, then applies the recipe. Share the recipe and original assets you have authored. Each player supplies their extracted game.
 
-The builder supports compiled mission files and player starts. New campaign menu entries and compiling geometry, collision, or scripts from an editor remain open work.
+The builder accepts compiled native geometry, collision and stage files. Use the `campaign` recipe to give those assets the bonus slot.
 
 ## Red character hits
 

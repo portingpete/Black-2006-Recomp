@@ -99,7 +99,8 @@ static const char black_menu_definition[] =
 "[page PauseMenu]\r\n"
 "title = $FE_PAUSEMENU\r\n"
 "label = 284 141 $FE_CURRENTOBJECTIVES\r\n"
-"text = 284 165 &FE_CURRENTOBJECTIVE | wrap 300\r\n"
+"text = 284 165 &FE_CURRENTOBJECTIVE | wrap 300 | unless PCCustomCampaign\r\n"
+"text = 284 165 &PCCampaignObjective | wrap 305 | if PCCustomCampaign\r\n"
 "list = 285 216 22\r\n"
 "focus = 1\r\n"
 "start = back\r\n"
@@ -107,7 +108,7 @@ static const char black_menu_definition[] =
 "loading = FELoadingPauseMenus\r\n"
 "item = $FE_CONTINUE | gamecode ClosePauseMenu\r\n"
 "item = \"PC SETTINGS\" | open VideoLauncher\r\n"
-"item = $FE_OBJECTIVESSTATUS | page PauseMenuObjectives\r\n"
+"item = $FE_OBJECTIVESSTATUS | page PauseMenuObjectives | unless PCCustomCampaign\r\n"
 "item = $FE_RESTARTMISSION | set FEConfirmYesGameCode RestartLevel; set FEConfirmNoPage PauseMenu; page ConfirmWarning; gamecode SetupConfirmWarning RestartConfirm\r\n"
 "item = $FE_OPTIONS | page PauseMenuOptionXbox\r\n"
 "item = \"PHOTO MODE\" | open PhotoMode\r\n"
@@ -530,7 +531,9 @@ static const char black_menu_definition[] =
 "prompts = select confirm\r\n"
 "prompts_at = 317 398 28\r\n"
 "focus = 1\r\n"
-"item = $FE_STARTMISSION | page Difficulty\r\n"
+"text = 315 235 &PCCampaignObjective | wrap 285 | size 12 | if PCCustomCampaign\r\n"
+"item = $FE_STARTMISSION | page Difficulty | unless PCCustomCampaign\r\n"
+"item = &PCCampaignTitle | page Difficulty | if PCCustomCampaign\r\n"
 "item = $FE_OPTIONS | page OptionsMenuXbox\r\n"
 "item = \"EXIT GAME\" | open ExitGame\r\n"
 "\r\n"
@@ -539,18 +542,20 @@ static const char black_menu_definition[] =
 "; the game's Difficulty page shows; BACK is that page's own back.\r\n"
 "[page Players]\r\n"
 "column = 00000000\r\n"
-"title = \"PLAYERS\"\r\n"
+"title = &PCSelectionTitle\r\n"
 "logo = 185.5 58\r\n"
 "title_at = 199 86\r\n"
 "rails = 47 170\r\n"
 "list = 218 147 27\r\n"
 "selector = 349\r\n"
-"text = 218 225 \"TWO PLAYERS: PLAYER TWO IN THE BOTTOM HALF, ON THE SECOND CONTROLLER OR THE ARROWS AND THE NUMPAD.\" | wrap 380 | size 12\r\n"
+"text = 218 225 \"TWO PLAYERS: PLAYER TWO IN THE BOTTOM HALF, ON THE SECOND CONTROLLER OR THE ARROWS AND THE NUMPAD.\" | wrap 380 | size 12 | unless PCCampaignPicker\r\n"
 "prompts_at = 218 399 28\r\n"
 "focus = 1\r\n"
 "back = gamecode DifficultyBack\r\n"
-"item = \"ONE PLAYER\" | set SplitPlayers 1\r\n"
-"item = \"TWO PLAYERS (EXPERIMENTAL)\" | set SplitPlayers 2\r\n"
+"item = \"ORIGINAL CAMPAIGN\" | set CampaignSlot 0 | if PCCampaignPicker\r\n"
+"item = &PCCampaignTitle | set CampaignSlot 9 | if PCCampaignPicker\r\n"
+"item = \"ONE PLAYER\" | set SplitPlayers 1 | unless PCCampaignPicker\r\n"
+"item = \"TWO PLAYERS (EXPERIMENTAL)\" | set SplitPlayers 2 | unless PCCampaignPicker\r\n"
 "\r\n"
 "; The main menu once a mission is done.\r\n"
 "[page blacktitlemenu]\r\n"
@@ -589,7 +594,7 @@ static const char black_menu_definition[] =
 static const uint64_t black_menu_replaced[] = { 0xEAF5EBB9916959FBull, 0xB267900B51F80A2Aull, 0xD8419D900AB2FEA6ull, 0xBBE0D874943DB641ull, 0x9F7652C358180DC6ull,
                                                 0xFF74A7E07CF4C7F0ull, 0x33977C1E8AC020F3ull, 0xB86AB9AC7D0F4406ull,
                                                 0xDC483F969B68C28Aull, 0x9EE07629CB313D32ull, 0xC6D3B76BDD8FC724ull,
-                                                0xCAB7BCC76B5F689Aull, 0x53E79C5FCD83D531ull, 0x8895E21EE19C8166ull, 0x5984EE9CC11281D1ull, 0x80C09B1E7F97E61Full, 0x93A312A22FFF08EAull, 0x3846873DAB993010ull, 0x3CD00D866F39BFB4ull };
+                                                0xCAB7BCC76B5F689Aull, 0x53E79C5FCD83D531ull, 0x8895E21EE19C8166ull, 0x5984EE9CC11281D1ull, 0x80C09B1E7F97E61Full, 0x93A312A22FFF08EAull, 0x3846873DAB993010ull, 0x3CD00D866F39BFB4ull, 0x61eed58a5ab79d6full };
 
 /* ---- guest helpers --------------------------------------------------------------------------------------- */
 
@@ -725,6 +730,9 @@ static int bnm_gamecode(void *ctx, const char *name, const char *const args[3], 
     if (!black_pc_ram_span(reg, 0x394u + 3u * 0x3Cu)) return 0;
     /* The original refuses a second request while one is waiting (TriggerGamecode, actionSelectGameCode);
      * a back action and a value change do not check, and neither do we then. */
+    if (campaign_loaded && campaign_point == black_campaign.count && !strcmp(name, "ClosePauseMenu"))
+        name = "QuitLevel";
+    if (campaign_picker && !strcmp(name, "DifficultyBack")) { campaign_choose(0); return 1; }
     if (!force && GUEST32(reg + 0x370u) == 1u) return 0;
     if (!bnm_put_string(reg + 0x374u, 0x20u, name)) return 0;
     for (i = 0; i < 3u; i++) bnm_put_string(reg + 0x394u + i * 0x3Cu, 0x3Cu, args[i] && args[i][0] ? args[i] : "0");
@@ -744,7 +752,10 @@ static void bnm_page(void *ctx, const char *name)
 static int bnm_value(void *ctx, const char *name, int *out)
 {
     const uint32_t ui = ((BlackNmCtx *)ctx)->ui;
-    uint32_t type = 0, p = bnm_bound(ui, 0x2530u, bnm_hash(name), &type);
+    uint32_t type = 0, p;
+    if (!strcmp(name, "PCCampaignPicker")) { *out = campaign_picker; return 1; }
+    if (!strcmp(name, "PCCustomCampaign")) { *out = campaign_active; return 1; }
+    p = bnm_bound(ui, 0x2530u, bnm_hash(name), &type);
     if (!p || !black_pc_ram_span(p, 4u)) return 0;
     if (type == 5u) {
         char s[32];
@@ -758,7 +769,28 @@ static int bnm_text(void *ctx, const char *spec, uint16_t *out, unsigned cap)
 {
     const uint32_t ui = ((BlackNmCtx *)ctx)->ui;
     const uint32_t hash = bnm_hash(spec + 1);
+    const char *custom_text = NULL;
+    char objective[128];
+    if (campaign_loaded && campaign_point == black_campaign.count && !strcmp(spec, "$FE_CONTINUE"))
+        custom_text = "FINISH MISSION";
+    if (!strcmp(spec, "&PCSelectionTitle"))
+        custom_text = campaign_picker ? "CAMPAIGN" : black_menu_prompt_localize("PLAYERS", getenv("RECOMP_LANGUAGE"));
+    if (!strcmp(spec, "&PCCampaignTitle")) custom_text = black_campaign.title;
+    if (!strcmp(spec, "&PCCampaignObjective") && campaign_active) {
+        if (campaign_point >= black_campaign.count || (!campaign_loaded && campaign_completed)) custom_text = "Route complete. Mission accomplished.";
+        else if (!campaign_loaded) custom_text = black_campaign.points[0].objective;
+        else {
+            snprintf(objective, sizeof(objective), "%s (%d m)", black_campaign.points[campaign_point].objective, campaign_distance);
+            custom_text = objective;
+        }
+    }
     out[0] = 0;
+    if (custom_text) {
+        unsigned i = 0;
+        while (i + 1 < cap && custom_text[i]) { out[i] = (unsigned char)custom_text[i]; ++i; }
+        out[i] = 0;
+        return (int)i;
+    }
     if (spec[0] == '$') {
         size_t i;
         uint32_t s;
@@ -956,7 +988,9 @@ static int bnm_players_chosen;        /* one player or two was chosen on this vi
 /* The Players page's choice (set SplitPlayers 1 or 2): the split-screen setting, then the Difficulty page. */
 static void bnm_set_var_hook(void *ctx, const char *name, const char *value)
 {
+    if (!strcmp(name, "CampaignSlot")) { campaign_choose(!strcmp(value, "9")); return; }
     if (!_stricmp(name, "SplitPlayers")) {
+        if (campaign_picker) { campaign_choose(0); return; }
         PcVideoSettings v;
         pc_video_get(&v);
         v.split_screen = atoi(value) == 2;
@@ -1043,6 +1077,7 @@ static void black_native_menu_tick(uint32_t ui)
         const char *e = getenv("RECOMP_NATIVE_MENUS");
         if (e && *e == '0') { bnm_state = -1; pc_video_menu_set_native_opener(NULL); fprintf(stderr, "[MENU] RECOMP_NATIVE_MENUS=0: the game's own menus\n"); return; }
         bnm_state = 1;
+        campaign_read();
         bnm_scratch = xbox_HeapAlloc(1024u, 16u);
         if (!bnm_load_font(PCM_FONT_SMALL, "D:\\language\\fonts\\Small.bin") | !bnm_load_font(PCM_FONT_BIG, "D:\\language\\fonts\\Big.bin") ||
             !bnm_scratch) {
@@ -1070,7 +1105,12 @@ static void black_native_menu_tick(uint32_t ui)
         bnm_trace_property(ui, "sound", prop);
     }
     if (_stricmp(page, "Difficulty")) bnm_players_chosen = 0;
-    active = pc_menu_tick(!_stricmp(page, "Difficulty") && !bnm_players_chosen ? "Players" : page, ready, &host);
+    campaign_picker = black_campaign.count && !campaign_selected && !_stricmp(page, "PressStart");
+    const int title = !_stricmp(page, "blacktitlemenu") || !_stricmp(page, "blacktitlemenu2");
+    if (title && campaign_active) campaign_loaded = 0;
+    const char *native_page = campaign_picker || (!_stricmp(page, "Difficulty") && !bnm_players_chosen)
+        ? "Players" : campaign_active && title ? "blacktitlemenu2" : page;
+    active = pc_menu_tick(native_page, ready, &host);
     if (active) {
         /* Hidden once the page is loaded, and again now and then: a page the game reloads comes back visible. */
         if (_stricmp(bnm_hidden_page, page) || ++bnm_hidden_frames >= 30) {
