@@ -105,7 +105,7 @@ mission failures, and enemies retain their normal damage rules.
 
 ## Custom missions
 
-Build a playable mission variant with a custom spawn, starting loadout, or compiled level files. The example packages include a shotgun start and optional red character-hit effects. [Mission authoring guide](mods/README.md)
+Dead Letter adds a separate campaign slot with a courier mission on the streets of Veblensk. Packages can define a spawn, starting loadout, ordered objectives and compiled stage assets. The original eight missions remain available from the campaign picker. [Mission authoring guide](mods/README.md)
 
 ## HD textures
 

@@ -1315,10 +1315,10 @@ static void test_pc_settings_default_migration(void)
     char *previous, dir[MAX_PATH], path[MAX_PATH];
     int i, pages, registered = 0;
 
-    previous = (char *)malloc(strlen(k_black_menu_default) + 1);
+    previous = (char *)malloc(strlen(k_black_menu_before_campaign) + 1);
     CHECK(previous != NULL, "the immediate previous default fixture allocates");
     if (!previous) return;
-    strcpy(previous, k_black_menu_default);
+    strcpy(previous, k_black_menu_before_campaign);
     if (!menu_replace_once(&previous, pc_settings_item, "") ||
         !menu_replace_once(&previous, launcher, "") ||
         !menu_replace_once(&previous, new_pause_list, old_pause_list) ||
@@ -1339,10 +1339,16 @@ static void test_pc_settings_default_migration(void)
     video_fresh(); reset_game();
     pc_menu_set_default_definition(k_black_menu_default);
     pc_menu_set_replaced_defaults(k_black_menu_replaced, (int)(sizeof(k_black_menu_replaced) / sizeof(k_black_menu_replaced[0])));
+    file_put(path, k_black_menu_before_campaign);
+    CHECK(pc_menu_test_load_file(path) == 24 && file_is(path, k_black_menu_default),
+          "the menu before campaign slots upgrades to the current definition");
+    video_fresh(); reset_game();
+    pc_menu_set_default_definition(k_black_menu_default);
+    pc_menu_set_replaced_defaults(k_black_menu_replaced, (int)(sizeof(k_black_menu_replaced) / sizeof(k_black_menu_replaced[0])));
     file_put(path, previous);
     pages = pc_menu_test_load_file(path);
     CHECK(pages == 24 && file_is(path, k_black_menu_default),
-          "untouched immediate prior menu upgrades to PC SETTINGS");
+          "untouched menu before PC SETTINGS upgrades to the current definition");
     if (pages == 24 && file_is(path, k_black_menu_default)) {
         tick("");
         CHECK(tick("PauseMenu") == 1 && pc_menu_test_focus() == 0, "the migrated pause menu starts on Continue");

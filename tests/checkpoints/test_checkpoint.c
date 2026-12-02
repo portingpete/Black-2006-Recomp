@@ -13,6 +13,7 @@ static int black_pc_ram_span(uint32_t address, uint32_t bytes)
 {
     return address >= 0x10000u && (uint64_t)address + bytes <= sizeof(ram);
 }
+static int campaign_active;
 static int captured, restarted;
 void sub_001C8D20_gen(void) { ++captured; }
 void sub_00124190_gen(void) { ++restarted; ram[0x2F3BF8] = 0; }
