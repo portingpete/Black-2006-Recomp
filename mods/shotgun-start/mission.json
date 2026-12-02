@@ -1,0 +1,11 @@
+{
+  "missions": {
+    "level_00": {
+      "start": {
+        "primary": "BG1_SHG",
+        "secondary": "BG1_PST",
+        "heading": 285
+      }
+    }
+  }
+}
