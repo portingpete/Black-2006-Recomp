@@ -18,3 +18,6 @@ endif()
 enable_testing()
 add_test(NAME physics-timing COMMAND physics-timing-test)
 add_test(NAME physics-generator COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_generator.py")
+
+add_executable(frame-pacing-test test_frame_pacing.c)
+add_test(NAME frame-pacing COMMAND frame-pacing-test)
