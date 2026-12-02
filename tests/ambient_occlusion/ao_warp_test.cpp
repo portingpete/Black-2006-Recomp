@@ -208,6 +208,18 @@ static void focus_regressions(Oracle &gpu, const std::string &hlsl) {
     std::array<float, 25> aperture;
     aperture.fill(.9f);
     require(std::abs(sample(aperture, -1.0f) - .9f) < 1e-6f, "First focus did not acquire an aimed surface");
+    // Looking past a nearby wall at 120 Hz must keep the newly aimed scenery
+    // sharp on the first frame, even with most of the previous focus retained.
+    const float after_turn = sample(aperture, .2f, .033f);
+    Tex turn_focus = gpu.texture(DXGI_FORMAT_R32_FLOAT, &after_turn, false, 1, 1);
+    std::vector<float> distant(W * H, .9f);
+    Tex turn_depth = gpu.texture(DXGI_FORMAT_R32_FLOAT, distant.data(), false);
+    Tex turn_coc = gpu.texture(DXGI_FORMAT_R32_FLOAT);
+    c.p1[3] = 2.0f; c.p2[0] = .10f;
+    gpu.pass(coc_shader.Get(), turn_coc, nullptr, nullptr, turn_depth.srv.Get(), c, turn_focus.srv.Get());
+    const auto turn_mask = gpu.read<float>(turn_coc);
+    require(std::all_of(turn_mask.begin(), turn_mask.end(), [](float v) { return v == 0.0f; }),
+            "Moving off a nearby wall blurred the newly aimed scenery");
     for (int i = 0; i < 10; ++i) aperture[i] = .2f;
     require(std::abs(sample(aperture, .9f) - .9f) < 1e-6f, "Minority foreground silhouette pulled focus off background");
     aperture.fill(.9f);
