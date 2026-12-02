@@ -103,6 +103,10 @@ using the game's existing invulnerability checks. It defaults to Off; restart
 the game after changing it. It does not revive a dead player or bypass scripted
 mission failures, and enemies retain their normal damage rules.
 
+## Custom missions
+
+Build a playable mission variant with a custom spawn, starting loadout, or compiled level files. The example packages include a shotgun start and optional red character-hit effects. [Mission authoring guide](mods/README.md)
+
 ## HD textures
 
 The game can use [BLACK HD Reimagined](#credits-and-licensing), a texture pack made by HD REIMAGINED for the PS2
@@ -342,13 +346,20 @@ without the HUD, menus or (unless shown) the weapon. The camera stays within a c
 photo mode started, so it cannot leave the built level. See [Photo mode](docs/photo-mode.md) and the
 [photo tests](tests/photo/README.md).
 
-Reached checkpoints are also saved under `save/checkpoints/` for the selected
-saved profile, mission and difficulty. Starting that same mission again resumes
-the checkpoint with its native inventory, objectives and statistics. **Restart
-Mission** discards it; completing a mission retires it. Unsaved profiles retain
-the original session-only checkpoints. Keep `save/` together with your profile
-data when moving the game. See the [checkpoint regressions](tests/checkpoints/README.md).
-
+Reached checkpoints are also saved under `save/checkpoints/` for the selected
+
+saved profile, mission and difficulty. Starting that same mission again resumes
+
+the checkpoint with its native inventory, objectives and statistics. **Restart
+
+Mission** discards it; completing a mission retires it. Unsaved profiles retain
+
+the original session-only checkpoints. Keep `save/` together with your profile
+
+data when moving the game. See the [checkpoint regressions](tests/checkpoints/README.md).
+
+
+
 The launcher's **Settings > Game > Menu language** chooses English, Brazilian
 Portuguese, Spanish, French, German, or Italian for both the launcher and game,
 and is saved in `local/xbox-launcher.json`. Spanish, French, German, and Italian
