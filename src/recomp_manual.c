@@ -3379,9 +3379,8 @@ void sub_001772E0(void)
 
 /* BEGIN BLACK_PC_HUD_ASPECT
  * The normal UI affine path pairs 0x115B40's X scale with 0x113E70's
- * centering offset. Native wide values are 0.75 and 106.666664. Reuse
- * BLACK_PC_ASPECT's immutable selector for proportional, centered HUDs at
- * 21:9/32:9; leave Original/4:3/16:9 and every Y field unchanged.
+ * centering offset. The Flash stage uses 640x480 coordinates in both
+ * native layouts. Select its horizontal scale and offset as a pair.
  * --exclude-manual keeps both generated original bodies as *_gen.
  */
 extern void sub_00115B40_gen(void);
@@ -3400,8 +3399,20 @@ static int black_hud_disjoint(uint32_t a, uint32_t an,
 
 static uint32_t black_hud_scale_bits(void)
 {
-    return black_aspect_bits == 0x40155555u ? 0x3F124925u :
+    return black_aspect_bits == 0x3FE38E39u ? 0x3F400000u :
+           black_aspect_bits == 0x40155555u ? 0x3F124925u :
            black_aspect_bits == 0x40638E39u ? 0x3EC00000u : 0u;
+}
+
+/* Stage-space margin is 320 * (1 / scale - 1). */
+static uint32_t black_hud_offset_bits(uint32_t scale)
+{
+    switch (scale) {
+    case 0x3F400000u: return 0x42D55555u; /* 16:9 */
+    case 0x3F124925u: return 0x43700000u; /* 21:9 */
+    case 0x3EC00000u: return 0x44055555u; /* 32:9 */
+    default: return 0;
+    }
 }
 
 static __m128 black_hud_scalar(uint32_t bits)
@@ -3434,7 +3445,6 @@ void sub_00115B40(void)
     const int adjust = scale_bits && black_hud_span(ui, 0x37A0u) &&
         black_hud_span(renderer, 0xD430u) &&
         black_hud_span(stack_begin, stack_bytes) &&
-        *(const unsigned char *)((uintptr_t)g_xbox_mem_offset + renderer + 0xCu) &&
         black_hud_disjoint(ui, 0x37A0u, stack_begin, stack_bytes) &&
         black_hud_disjoint(ui, 0x37A0u, renderer + 0xD428u, 8u) &&
         black_hud_disjoint(ui, 0x37A0u, renderer + 0xCu, 1u) &&
@@ -3475,7 +3485,6 @@ void sub_00113E70(void)
     const int adjust = scale_bits && black_hud_span(ui, 0x37A0u) &&
         black_hud_span(renderer, 0xD430u) && black_hud_span(input, 24u) &&
         stack >= 0x10004u && black_hud_span(stack - 4u, 12u) &&
-        *(const unsigned char *)((uintptr_t)g_xbox_mem_offset + renderer + 0xCu) &&
         black_hud_disjoint(input, 24u, ui + 0x3740u, 24u) &&
         black_hud_disjoint(input, 24u, stack - 4u, 12u) &&
         black_hud_disjoint(ui + 0x3740u, 24u, stack - 4u, 12u) &&
@@ -3487,8 +3496,7 @@ void sub_00113E70(void)
     sub_00113E70_gen();
     if (adjust) {
         const unsigned int original_csr = _mm_getcsr();
-        const uint32_t offset_bits = scale_bits == 0x3F124925u ?
-            0x43700000u : 0x44055555u; /* 240 or 533.333313 */
+        const uint32_t offset_bits = black_hud_offset_bits(scale_bits);
         _mm_setcsr(original_csr | 0x1F80u);
         const __m128 x = _mm_add_ss(black_hud_scalar(input_x),
                                     black_hud_scalar(offset_bits));
@@ -3734,12 +3742,10 @@ static void black_scope_mask_trace(uint32_t stack)
     vertices = black_scope_trace_word(subshape, 8u);
     points = black_scope_trace_word(vertices, 0u);
     scale = black_hud_scale_bits();
-    if (!scale) failed |= 1u;
+    if (!scale || scale == 0x3F400000u) failed |= 1u;
     if (stack < 0x10020u || !black_hud_span(stack - 0x20u, 0x2Cu)) failed |= 2u;
     if (mode) failed |= 4u;
-    if (!black_hud_span(renderer, 0xD430u) ||
-        !black_hud_span(renderer, 13u) || !*(const unsigned char *)
-        ((uintptr_t)g_xbox_mem_offset + renderer + 12u)) failed |= 8u;
+    if (!black_hud_span(renderer, 0xD430u)) failed |= 8u;
     if (!black_hud_disjoint(ui + 0x3740u, 24u, stack - 0x20u, 0x2Cu)) failed |= 16u;
     if (key[10] != 0x44200000u || key[11] != 0x43F00000u) failed |= 32u;
     if (m[0] != 0x41DBFFF0u || m[1] || m[2] || m[3] != 0x427A0090u ||
@@ -3747,7 +3753,7 @@ static void black_scope_mask_trace(uint32_t stack)
     if (!black_scope_owned(ui, shape)) failed |= 128u;
     csr = _mm_getcsr(); fegetenv(&environment);
     fesetenv(FE_DFL_ENV); _mm_setcsr(0x1F80u);
-    offset = scale == 0x3F124925u ? 0x43700000u : 0x44055555u;
+    offset = black_hud_offset_bits(scale);
     left = black_hud_result(_mm_add_ss(black_hud_scalar(0xC31A0000u), black_hud_scalar(offset)));
     right = black_hud_result(_mm_add_ss(black_hud_scalar(0x440EC000u), black_hud_scalar(offset)));
     if (m[4] != left && m[4] != right) failed |= 256u;
@@ -3789,19 +3795,18 @@ static int black_scope_mask_begin(uint32_t stack, uint32_t *ui_out, uint32_t sav
     uint32_t ui, renderer, shape, offset, left, right, x;
     unsigned int csr;
     __m128 shifted_left, shifted_right, edge, width, sx;
-    if (!scale || stack < 0x10020u || !black_hud_span(stack - 0x20u, 0x2Cu) ||
+    if (!scale || scale == 0x3F400000u || stack < 0x10020u || !black_hud_span(stack - 0x20u, 0x2Cu) ||
         GUEST32(stack + 8u)) return 0; /* Ordinary leaf draw, never a stencil pass. */
     ui = GUEST32(0x2D199Cu);
     renderer = GUEST32(0x2D67F4u);
     shape = GUEST32(stack + 4u);
     if (!black_hud_span(ui, 0x37A0u) || !black_hud_span(renderer, 0xD430u) ||
-        !*(const unsigned char *)((uintptr_t)g_xbox_mem_offset + renderer + 0xCu) ||
         !black_hud_disjoint(ui + 0x3740u, 24u, stack - 0x20u, 0x2Cu) ||
         GUEST32(0x5629A4u) != 0x44200000u || GUEST32(0x5629C8u) != 0x43F00000u ||
         GUEST32(ui + 0x3740u) != 0x41DBFFF0u || GUEST32(ui + 0x3744u) ||
         GUEST32(ui + 0x3748u) || GUEST32(ui + 0x374Cu) != 0x427A0090u ||
         GUEST32(ui + 0x3754u) != 0xC1200000u || !black_scope_owned(ui, shape)) return 0;
-    offset = scale == 0x3F124925u ? 0x43700000u : 0x44055555u;
+    offset = black_hud_offset_bits(scale);
     csr = _mm_getcsr();
     _mm_setcsr(0x1F80u); /* Policy arithmetic: no guest traps, flags, or rounding dependence. */
     shifted_left = _mm_add_ss(black_hud_scalar(0xC31A0000u), black_hud_scalar(offset));
@@ -4269,7 +4274,7 @@ void sub_000D6C00(void)
 /* END BLACK_PC_NATIVE_MOVIE */
 
 /* BEGIN BLACK_PC_DIRECT_HUD_ASPECT */
-/* ISOLATED BLACK_PC_DIRECT_HUD_ASPECT proposal: no production integration.
+/* Gameplay HUD aspect correction.
  * 20BAC0 -> 13C050 -> 13BC30 -> DA4B0 is the owned two-bank HUD route.
  * Borrow the root's local X/SX before actual CFC40 hierarchy preparation;
  * preserve native child modes, every Y field, colors, clipping and callbacks.
@@ -4394,8 +4399,9 @@ static uint32_t black_direct_root(uint32_t context,uint32_t stack)
     if(!black_pc_ram_span(stack,8u) || GUEST32(stack)!=0x13C02Fu)return 0;
     if(!black_pc_ram_span(0x2D12E4u,4u) || !black_pc_ram_span(0x2D67F4u,4u))return 0;
     hud=GUEST32(0x2D12E4u);renderer=GUEST32(0x2D67F4u);
+    /* renderer+0xC selects the native widescreen layout. Both layouts own
+     * this HUD bank; black_direct_scale_bits accounts for their widths. */
     if(!black_pc_ram_span(hud,0x240u) || !black_pc_ram_span(renderer,0xD568u) ||
-       !*(const unsigned char *)((uintptr_t)g_xbox_mem_offset+renderer+0xCu) ||
        (context!=hud+0x40u && context!=hud+0xE8u))return 0;
     banks=*(const unsigned char *)((uintptr_t)g_xbox_mem_offset+hud+0x23Cu);
     if(!banks || banks>2u || (context==hud+0xE8u && banks<2u))return 0;
