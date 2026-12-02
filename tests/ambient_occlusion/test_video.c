@@ -868,6 +868,12 @@ static void test_live_aspect(void)
     CHECK(hook_calls == 2 && hook_w == 2560 && hook_h == 720);
     pc_video_test_reset(ini_path);
     CHECK(pc_video_aspect() == PCV_ASPECT_32_9);
+    CHECK(SetFileAttributesA(ini_path, FILE_ATTRIBUTE_READONLY));
+    CHECK(pc_video_menu_row_change(PCV_ROW_ASPECT, -1));
+    Sleep(260);
+    pc_video_poll_file();
+    CHECK(SetFileAttributesA(ini_path, FILE_ATTRIBUTE_NORMAL));
+    CHECK(pc_video_aspect() == PCV_ASPECT_21_9);
     hook_calls = 0;
 }
 
