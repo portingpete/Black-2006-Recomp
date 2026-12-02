@@ -120,7 +120,7 @@ static void shape_callback_dispatch(void)
     g_esp+=8;
 }
 
-static void valid_cases(void)
+static void valid_cases(unsigned char native_wide)
 {
     const uint32_t aspects[2]={0x40155555u,0x40638E39u};
     unsigned a,s,r,i;
@@ -130,6 +130,7 @@ static void valid_cases(void)
         float inner;
         fenv_t env_before,env_after;
         _mm_setcsr(0x1F80u); initialize(aspects[a],s);
+        ram[RENDERER+12]=native_wide;
         inner=value(GUEST32(UI+0x3750))+(s ? 0 : 8*value(GUEST32(UI+0x3740)));
         memcpy(before,ram,sizeof(ram));
         old_csr=0x1F80u | (r<<13) | 0x21u | 0x8040u;
@@ -201,7 +202,7 @@ static void rejected_cases(void)
         case 26: GUEST32(UI+0x3744)=0x80000000u; break;
         case 27: GUEST32(UI+0x3754)=0; break;
         case 28: GUEST32(STACK+8)=1; break;
-        case 29: ram[RENDERER+12]=0; break;
+        case 29: GUEST32(0x2D67F4u)=RAM_SIZE-0xD42Fu; break;
         case 30: GUEST32(0x2D199Cu)=RAM_SIZE-0x379Fu; break;
         case 31: GUEST32(0x5629A4u)=0x7F800001u; break;
         case 32: GUEST32(STACK+4)=UI+0x3740u; break;
@@ -299,7 +300,9 @@ static void diagnostic_cases(void)
 int main(void)
 {
     g_xbox_mem_offset=(ptrdiff_t)ram;
-    valid_cases(); callback_route_cases(); rejected_cases(); diagnostic_cases(); _mm_setcsr(0x1F80u);
+    valid_cases(0);
+    valid_cases(1);
+    callback_route_cases(); rejected_cases(); diagnostic_cases(); _mm_setcsr(0x1F80u);
     printf("%u scope mask checks passed\n",checks);
     return 0;
 }
