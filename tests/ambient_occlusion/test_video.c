@@ -850,6 +850,27 @@ static void test_ambient_occlusion(void)
     clear_env(); fresh(); hook_calls = 0;
 }
 
+static void test_live_aspect(void)
+{
+    FILE *file;
+    fresh();
+    hook_calls = 0;
+    pc_video_set_resize_hook(hook);
+    file = fopen(ini_path, "wb");
+    CHECK(file != NULL);
+    fputs("[video]\naspect=21:9\n", file);
+    fclose(file);
+    pc_video_poll_file();
+    CHECK(pc_video_aspect() == PCV_ASPECT_21_9 && pc_video_generation() == 1);
+    CHECK(hook_calls == 1 && hook_w == 1680 && hook_h == 720);
+    CHECK(pc_video_menu_row_change(PCV_ROW_ASPECT, 1));
+    CHECK(pc_video_aspect() == PCV_ASPECT_32_9 && pc_video_generation() == 2);
+    CHECK(hook_calls == 2 && hook_w == 2560 && hook_h == 720);
+    pc_video_test_reset(ini_path);
+    CHECK(pc_video_aspect() == PCV_ASPECT_32_9);
+    hook_calls = 0;
+}
+
 static void test_environment_and_file(void)
 {
     PcVideoSettings s, w;
@@ -1485,6 +1506,7 @@ int main(void)
     test_look_survives_camera_gap();
     test_fire_ack_generation_guards();
     test_ambient_occlusion();
+    test_live_aspect();
     test_environment_and_file();
     test_menu();
     test_environment_locks_in_menu();
