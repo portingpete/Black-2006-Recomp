@@ -54,10 +54,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Audio settings build failed' }
           ctest --test-dir build-audio-settings -C Release --output-on-failure
           if ($LASTEXITCODE -ne 0) { throw 'Audio settings regression failed' }
-      - name: Build and run LOD and combat tuning regressions
+      - name: Build and run timing, LOD and combat tuning regressions
         shell: pwsh
         run: |
-          foreach ($suite in @('lod_distance', 'gameplay_tuning')) {
+          foreach ($suite in @('physics_timing', 'lod_distance', 'gameplay_tuning')) {
             cmake -S "tests/$suite" -B "build-$suite" -G "Visual Studio 17 2022" -A x64
             if ($LASTEXITCODE -ne 0) { throw "$suite configure failed" }
             foreach ($configuration in @('Release', 'Debug')) {
@@ -67,6 +67,8 @@ jobs:
               if ($LASTEXITCODE -ne 0) { throw "$suite regression failed" }
             }
           }
+      - name: Test mission package overlays
+        run: python scripts/test_mission.py
       - name: Test audio bank parsing and extraction boundaries
         run: python -m unittest discover -s scripts -p test_extract_audio.py -v
       - name: Build and run weapon diagnostic guards

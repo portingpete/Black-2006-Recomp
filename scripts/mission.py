@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 import re
 import shutil
+import stat
 import struct
 import tempfile
 
@@ -93,6 +94,20 @@ def edit_start(level, changes):
     path.write_bytes(data)
 
 
+def copy_assets(source, target):
+    """Keep staged assets editable even when the disc extraction is read-only."""
+    if source.is_dir():
+        target.mkdir(parents=True, exist_ok=True)
+        for entry in source.iterdir():
+            copy_assets(entry, target / entry.name)
+    else:
+        shutil.copyfile(source, target)
+    shutil.copystat(source, target)
+    mode = target.stat().st_mode
+    if not mode & stat.S_IWUSR:
+        target.chmod(mode | stat.S_IWUSR)
+
+
 def build(game, package, output):
     recipe = fields(json.loads((package / "mission.json").read_text(encoding="utf-8-sig")), ("missions", "red_hit_effects"))
     red = recipe.get("red_hit_effects", False)
@@ -111,13 +126,13 @@ def build(game, package, output):
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent, prefix=".black-mission-") as temp:
         staged = Path(temp) / "game"
-        shutil.copytree(game, staged)
+        copy_assets(game, staged)
         for slot, edits in missions.items():
             fields(edits, ("start",))
             level = staged / "levels" / slot
             replacements = assets / slot
             if replacements.is_dir():
-                shutil.copytree(replacements, level, dirs_exist_ok=True)
+                copy_assets(replacements, level)
             if "start" in edits:
                 edit_start(level, edits["start"])
         if red:
