@@ -711,6 +711,8 @@ void black_copy32_slow(uint32_t dst, uint32_t src, uint32_t count)
 #include "black_xmv_field.inc"
 #include "black_vtx_decode.inc"
 
+#include "black_frame_pacing.inc"
+
 /* Simulation clock diagnostic (RECOMP_BLACK_SIMLOG=n): every n Presents, the
  * global tick, the core timer's accumulated seconds and the wall clock. */
 static void black_sim_log(void)
