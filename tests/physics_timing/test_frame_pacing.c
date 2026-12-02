@@ -22,6 +22,7 @@ static int black_pc_ram_span(uint32_t address, uint32_t length)
 }
 static unsigned black_hz = 120;
 static int black_step_halved = 1;
+static unsigned black_sim_hz(void) { return black_step_halved ? black_hz : 30u; }
 #include "../../src/black_frame_pacing.inc"
 
 static const uint32_t main_object = 0x10000, core = 0x40000, camera = 0x50000;
@@ -84,6 +85,15 @@ int main(void)
     GUEST32(0x2F4368u) += 10;
     assert(!tick());
     now += 5000000;
+    assert(!tick());
+
+    /* A requested faster mode can leave the retail 30 Hz step in force. */
+    black_hz = 120;
+    black_step_halved = 0;
+    GUEST32(0x2F3A38u) = 0x3D088889u;
+    now += 1000000;
+    assert(!tick());
+    now += 50000;
     assert(!tick());
     return 0;
 }

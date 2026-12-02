@@ -874,6 +874,40 @@ static void test_live_aspect(void)
     pc_video_poll_file();
     CHECK(SetFileAttributesA(ini_path, FILE_ATTRIBUTE_NORMAL));
     CHECK(pc_video_aspect() == PCV_ASPECT_21_9);
+    /* A launcher edit to another field must preserve the unsaved menu aspect. */
+    file = fopen(ini_path, "wb");
+    CHECK(file != NULL);
+    fputs("[video]\naspect=32:9\nfov=81\n", file);
+    fclose(file);
+    Sleep(260);
+    pc_video_poll_file();
+    CHECK(pc_video_fov() == 81.0);
+    CHECK(pc_video_aspect() == PCV_ASPECT_21_9);
+
+    /* Reading our own save must preserve the exact value and generation. */
+    PcVideoSettings settings;
+    pc_video_get(&settings);
+    settings.fov = 81.123456789;
+    CHECK(pc_video_set(&settings));
+    const unsigned saved_generation = pc_video_generation();
+    Sleep(260);
+    pc_video_poll_file();
+    pc_video_get(&settings);
+    CHECK(pc_video_generation() == saved_generation && settings.fov == 81.123456789);
+
+    /* An environment override applies only to the running process. */
+    _putenv_s("RECOMP_BLACK_ASPECT", "4:3");
+    pc_video_test_reset(ini_path);
+    file = fopen(ini_path, "wb");
+    CHECK(file != NULL);
+    fputs("[video]\naspect=16:9\n", file);
+    fclose(file);
+    pc_video_poll_file();
+    CHECK(pc_video_aspect() == PCV_ASPECT_4_3 && pc_video_generation() == 0);
+    CHECK(pc_video_menu_row_change(PCV_ROW_VSYNC, 1));
+    clear_env();
+    pc_video_test_reset(ini_path);
+    CHECK(pc_video_aspect() == PCV_ASPECT_16_9);
     hook_calls = 0;
 }
 
