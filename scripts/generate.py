@@ -349,7 +349,24 @@ def weapon_runtime_hooks(name, body):
     return body
 
 
+def frame_pacing_hooks(name, body):
+    if name != "sub_0020F6A0":
+        return body
+    body = replace_once(body, "loc_0020F6A0: ;", "int simulation_only = 0;\n\nloc_0020F6A0: ;")
+    draw = "loc_0020F847: ;\n    l_ecx = MEM32(l_esi + 0x21070);\n    l_eax = MEM32(l_ecx);"
+    body = replace_once(body, draw, draw + "\n    simulation_only = black_simulation_only_tick(l_esi, MEM32(l_eax + 8));"
+                                        "\n    if (simulation_only) goto loc_0020F852;")
+    body = replace_once(body, "loc_0020F89D: ;", "loc_0020F89D: ;\n    if (simulation_only) goto loc_0020F8A3;")
+    body = replace_once(body, "loc_0020F8B2: ;", "loc_0020F8B2: ;\n    if (simulation_only) goto frame_housekeeping;")
+    # This target follows the cleanup of the three arguments for 2DD10.
+    # A simulation-only iteration never pushed them. Both paths call D400.
+    pos = body.index("loc_0020F8DE: ;")
+    return body[:pos] + replace_once(body[pos:], "    PUSH32(l_esp, l_esi);",
+                                     "frame_housekeeping: ;\n    PUSH32(l_esp, l_esi);")
+
+
 def title_hooks(name, body):
+    body = frame_pacing_hooks(name, body)
     body = audio_completion_queue(name, body)
     body = weapon_runtime_hooks(name, body)
     # Address metadata selects locations. Original instructions are generated
@@ -1009,6 +1026,7 @@ def main():
     chunks = sorted(generated.glob("recomp_[0-9]*.c"))
     emit_idct("\n".join(path.read_text(encoding="utf-8") for path in chunks), root / "src/black_xmv_idct.inc")
     declarations = "\nextern float black_osc_factor(void);\nextern float black_ctl_k(float);\nextern void black_movie_tag_flip(uint32_t);\nextern void black_pickup_text_ready(uint32_t);\nextern void black_weapon_trace(uint32_t, uint32_t);\nextern void black_weapon_model_trace(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);\nextern void black_weapon_attachment_trace(uint32_t, uint32_t);\nextern void black_viewmodel_muzzle_gate(uint32_t);\nextern void black_test_weapon_loadout(uint32_t);\nextern void black_viewmodel_owner(uint32_t);\nextern uint32_t black_viewmodel_draw_begin(uint32_t);\nextern void black_viewmodel_draw_end(uint32_t);\nextern void black_viewmodel_constants(uint32_t);\nextern void black_viewmodel_muzzle_constants(uint32_t, uint32_t);\n"
+    declarations += "extern int black_simulation_only_tick(uint32_t, uint32_t);\n"
     declarations += "extern void black_ring_wait(void);\n"
     declarations += "extern void black_ring_wait_done(void);\n"
     declarations += "extern int black_silver_weapon_flag(int);\n"

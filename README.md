@@ -103,6 +103,10 @@ using the game's existing invulnerability checks. It defaults to Off; restart
 the game after changing it. It does not revive a dead player or bypass scripted
 mission failures, and enemies retain their normal damage rules.
 
+## Custom missions
+
+Build a playable mission variant with a custom spawn, starting loadout, or compiled level files. The example packages include a shotgun start and optional red character-hit effects. [Mission authoring guide](mods/README.md)
+
 ## HD textures
 
 The game can use [BLACK HD Reimagined](#credits-and-licensing), a texture pack made by HD REIMAGINED for the PS2

@@ -33,7 +33,8 @@ class ReleaseTests(unittest.TestCase):
         subprocess.run(['git', '-C', str(self.root), 'config', 'core.autocrlf', 'false'], check=True)
         for name in release.ROOT_FILES:
             (self.root / name).write_bytes(b'# host source\n')
-        for name in ['src/main.c', 'localization/game/es.jsonl', 'scripts/linux/launch.sh']:
+        for name in ['src/main.c', 'localization/game/es.jsonl', 'scripts/linux/launch.sh',
+                     'mods/README.md', 'mods/red-hit-effects/mission.json', 'mods/shotgun-start/mission.json']:
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b'# host source\n')
@@ -80,6 +81,8 @@ class ReleaseTests(unittest.TestCase):
             self.assertNotIn('src/recomp/gen/recomp_0.c', files)
             self.assertNotIn('local/xbox-launcher.json', files)
             self.assertIn('localization/game/es.jsonl', files)
+            for name in ('mods/README.md', 'mods/red-hit-effects/mission.json', 'mods/shotgun-start/mission.json'):
+                self.assertIn(name, files)
             self.assertIn('START HERE.txt', files)
             for name in release.LAUNCHER_FILES:
                 self.assertEqual(files[name], (self.root / name).read_bytes())
