@@ -447,6 +447,9 @@ def title_hooks(name, body):
     body = unsigned_division_hooks(name, body)
     body = test_weapon_hooks(name, body)
     body = checkpoint_hooks(name, body)
+    if name == "sub_000A1AEB":
+        marker = "loc_000A1AEB: ;\n"
+        body = replace_once(body, marker, marker + "    extern void black_campaign_asset_args(uint32_t);\n    black_campaign_asset_args(l_esp);\n")
     body = secondary_objective_hooks(name, body)
     body = lod_hooks(name, body)
     body = gameplay_tuning_hooks(name, body)

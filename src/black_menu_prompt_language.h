@@ -13,6 +13,7 @@ static inline const char *black_menu_prompt_localize(const char *text, const cha
         const char *de;
         const char *it;
     } translations[] = {
+        { "PLAYERS", "JOGADORES", "JUGADORES", "JOUEURS", "SPIELER", "GIOCATORI" },
         { "press ", "PRESSIONE ", "PULSA ", "APPUYEZ SUR ", "DRÜCKE ", "PREMI " },
         { " confirm", " confirmar", " confirmar", " confirmer", " bestätigen", " confermare" },
         { " back", " voltar", " volver", " retour", " zurück", " indietro" },

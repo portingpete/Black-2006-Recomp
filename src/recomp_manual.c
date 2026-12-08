@@ -184,6 +184,7 @@ static void black_movie_skip_font(void);
 #define GUEST32(va) (*(uint32_t *)((uintptr_t)g_xbox_mem_offset + (va)))
 #define GUEST8(va) (*(uint8_t *)((uintptr_t)g_xbox_mem_offset + (va)))
 #include "black_speech_subtitles.inc"
+#include "black_campaign.inc"
 
 extern void sub_000C4570_gen(void);
 
@@ -645,6 +646,13 @@ void black_level_override(uint8_t *level, uint8_t *stage)
         init = 1;
         if (e && *e && sscanf(e, "%d,%d", &a, &b) >= 1) { lv = a; sg = b; }
         if (lv >= 0) fprintf(stderr, "[BLACK] level override: level %d stage %d\n", lv, sg);
+    }
+    if (campaign_active) {
+        *level = 0;
+        *stage = 1;
+        campaign_point = 0;
+        campaign_loaded = 1;
+        return;
     }
     if (lv >= 0) *level = (uint8_t)lv;
     if (sg >= 0) *stage = (uint8_t)sg;
@@ -2418,6 +2426,15 @@ void sub_001F1080(void)
 {
     sub_001F1080_gen();
     black_p2_tick();
+    if (campaign_loaded) {
+        const uint32_t core = GUEST32(0x2D45D4u);
+        if (black_pc_ram_span(core, 0x5AE4u) && GUEST32(core + 0x5AE0u) == BLACK_CORE_RUNNING) {
+            const unsigned csr = _mm_getcsr();
+            _mm_setcsr(0x1F80u);
+            campaign_visit(core);
+            _mm_setcsr(csr);
+        }
+    }
 }
 
 /* A character asks for a proxy (DF400, ebx = world): when the pool is full, player two gives its own back first. */
@@ -5278,6 +5295,14 @@ void sub_001F3A80(void)
     const uint32_t hash = black_pc_ram_span(stack, 8u) ? GUEST32(stack + 4u) : 0u;
     size_t i;
     sub_001F3A80_gen();
+    if (campaign_active && campaign_guest_text) {
+        switch (hash) {
+        case 0xCF4A7AD1u: g_eax = campaign_guest_text; return;        /* level title */
+        case 0xF0141454u: case 0x11A2FCE3u:
+            g_eax = campaign_guest_text + 48u; return;                /* primary briefing */
+        case 0x974F1125u: g_eax = campaign_guest_text + 144u; return; /* secondary briefing */
+        }
+    }
     black_pc_localized_trace(hash, g_eax);
     g_eax = black_pc_localized_fallback(manager, hash, g_eax);
     if (!g_eax) return;

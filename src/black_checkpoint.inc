@@ -357,6 +357,8 @@ void black_checkpoint_event(uint32_t event, uint32_t core)
 {
     const unsigned csr = _mm_getcsr();
     fenv_t environment;
+    /* A courier run starts at insertion. Retail checkpoints omit route progress. */
+    if (campaign_active) return;
     fegetenv(&environment);
     fesetenv(FE_DFL_ENV);
     _mm_setcsr(0x1F80u);

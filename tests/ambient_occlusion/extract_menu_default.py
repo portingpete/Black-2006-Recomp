@@ -17,8 +17,11 @@ if not replaced:
     raise SystemExit('could not find the production native menu migration fingerprints')
 previous = json.loads((Path(__file__).parent / 'fixtures/menu-before-tuning.json').read_text(encoding='utf-8'))
 previous_literals = '\n'.join(json.dumps(line) for line in previous.splitlines(keepends=True))
+before_campaign = json.loads((Path(__file__).parent / 'fixtures/menu-before-campaign.json').read_text(encoding='utf-8'))
+campaign_literals = '\n'.join(json.dumps(line) for line in before_campaign.splitlines(keepends=True))
 args.output.write_text('static const char k_black_menu_default[] =\n' + match[1] + ';\n'
                       + 'static const uint64_t k_black_menu_replaced[] = ' + replaced[1] + ';\n'
                       + 'static const char k_black_menu_before_tuning[] =\n'
-                      + previous_literals
+                      + previous_literals + ';\nstatic const char k_black_menu_before_campaign[] =\n'
+                      + campaign_literals
                       + ';\n', encoding='utf-8')
